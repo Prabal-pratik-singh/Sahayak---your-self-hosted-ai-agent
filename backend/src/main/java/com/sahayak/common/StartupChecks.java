@@ -17,13 +17,21 @@ public class StartupChecks implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(StartupChecks.class);
 
     private final AiModelRegistry registry;
+    private final String dbPassword;
 
-    public StartupChecks(AiModelRegistry registry) {
+    public StartupChecks(AiModelRegistry registry,
+                         @org.springframework.beans.factory.annotation.Value("${spring.datasource.password:}")
+                         String dbPassword) {
         this.registry = registry;
+        this.dbPassword = dbPassword;
     }
 
     @Override
     public void run(ApplicationArguments args) {
+        if ("agent".equals(dbPassword)) {
+            log.warn("The database still uses the DEFAULT password ('agent'). Fine on a laptop — "
+                    + "set a strong DB_PASSWORD in .env before exposing this server to the internet.");
+        }
         if (registry.isEmpty()) {
             log.warn("""
 

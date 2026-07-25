@@ -42,6 +42,8 @@ public class SecurityConfig {
                                 "/api/health",
                                 "/api/auth/register",
                                 "/api/auth/login",
+                                "/api/auth/forgot",
+                                "/api/auth/reset",
                                 "/api/contact",
                                 "/api/integrations/linkedin/callback",
                                 "/api/integrations/github/callback",

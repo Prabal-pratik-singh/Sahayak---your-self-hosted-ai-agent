@@ -204,6 +204,18 @@ Each user then: Integrations → Email card → **Connect Gmail via Composio (1 
 
 ---
 
+## Going live (public server checklist)
+
+Before exposing Sahayak to the internet:
+
+1. **Strong secrets** in `.env`: a long random `APP_SECRET` (encrypts stored credentials — don't lose it) and a strong `DB_PASSWORD` (the default `agent` triggers a startup warning).
+2. **Only the proxy is public.** The containers bind to `127.0.0.1` — put `deploy/Caddyfile` (edit the domain) in front for automatic HTTPS; open only ports 80/443 in your cloud firewall.
+3. **Set `APP_BASE_URL` / `APP_FRONTEND_URL`** to your `https://domain`, and add the production callback URLs to your LinkedIn / GitHub / Google OAuth apps.
+4. **Admin panel:** set `APP_ADMIN_EMAIL` to your account's email (blank = the first account is admin). Settings → Admin lets you see accounts/usage, disable abusers, and hand out password-reset links.
+5. **Password resets by email (optional):** set `APP_MAIL_*` to any SMTP mailbox to enable "Forgot password" emails. Without it, the admin reset-link path still works.
+6. **Backups:** schedule `deploy/backup.sh` in cron (nightly Postgres dump, keeps 14 days).
+7. **Signups:** decide `APP_ALLOW_SIGNUPS` — `true` (open) or `false` after creating your own account (invite-only; the first account is always allowed).
+
 ## Settings (environment variables)
 
 | Variable | Required | Default | What it does |

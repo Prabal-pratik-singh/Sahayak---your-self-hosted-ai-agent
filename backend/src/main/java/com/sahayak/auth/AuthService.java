@@ -1,5 +1,6 @@
 package com.sahayak.auth;
 
+import com.sahayak.common.SystemMailService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -20,21 +21,31 @@ import java.util.Optional;
 public class AuthService {
 
     private static final Duration TOKEN_LIFETIME = Duration.ofDays(30);
+    private static final Duration RESET_LIFETIME = Duration.ofHours(1);
 
     private final UserRepository userRepository;
     private final AuthTokenRepository tokenRepository;
+    private final PasswordResetTokenRepository resetRepository;
+    private final SystemMailService systemMail;
     private final PasswordEncoder passwordEncoder;
     private final boolean allowSignups;
+    private final String frontendUrl;
     private final SecureRandom random = new SecureRandom();
 
     public AuthService(UserRepository userRepository,
                        AuthTokenRepository tokenRepository,
+                       PasswordResetTokenRepository resetRepository,
+                       SystemMailService systemMail,
                        PasswordEncoder passwordEncoder,
-                       @Value("${app.allow-signups:true}") boolean allowSignups) {
+                       @Value("${app.allow-signups:true}") boolean allowSignups,
+                       @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.userRepository = userRepository;
         this.tokenRepository = tokenRepository;
+        this.resetRepository = resetRepository;
+        this.systemMail = systemMail;
         this.passwordEncoder = passwordEncoder;
         this.allowSignups = allowSignups;
+        this.frontendUrl = frontendUrl;
     }
 
     public record AuthResult(String token, User user) {
@@ -61,6 +72,10 @@ public class AuthService {
         User user = userRepository.findByEmailIgnoreCase(email.trim())
                 .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password."));
+        if (user.isDisabled()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "This account has been disabled by the server owner.");
+        }
         return new AuthResult(issueToken(user), user);
     }
 
@@ -68,7 +83,54 @@ public class AuthService {
     public Optional<User> authenticate(String rawToken) {
         return tokenRepository.findByTokenHash(hash(rawToken))
                 .filter(t -> t.getExpiresAt().isAfter(LocalDateTime.now()))
-                .flatMap(t -> userRepository.findById(t.getUserId()));
+                .flatMap(t -> userRepository.findById(t.getUserId()))
+                .filter(u -> !u.isDisabled());
+    }
+
+    /**
+     * "Forgot password": if the server has a system mailbox, a reset link is
+     * emailed (the response never reveals whether the account exists). Without
+     * a mailbox we say so honestly — the owner can still hand out a reset
+     * link from the admin panel.
+     */
+    public String requestReset(String email) {
+        if (!systemMail.configured()) {
+            return "This server cannot send reset emails. Ask the server owner to generate a "
+                    + "reset link for you (Settings → Admin), or to set APP_MAIL_* on the server.";
+        }
+        userRepository.findByEmailIgnoreCase(email.trim())
+                .filter(u -> !u.isDisabled())
+                .ifPresent(user -> systemMail.sendPasswordReset(user.getEmail(), createResetLink(user)));
+        return "If an account exists for that email, a reset link is on its way. It expires in 1 hour.";
+    }
+
+    /** One-time reset link for a user — also used by the admin panel directly. */
+    public String createResetLink(User user) {
+        resetRepository.deleteByUserId(user.getId()); // one active token per user
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+
+        PasswordResetToken record = new PasswordResetToken();
+        record.setUserId(user.getId());
+        record.setTokenHash(hash(token));
+        record.setExpiresAt(LocalDateTime.now().plus(RESET_LIFETIME));
+        resetRepository.save(record);
+        return frontendUrl + "/?reset=" + token;
+    }
+
+    /** Sets a new password from a reset token and logs out every session of that user. */
+    public void resetPassword(String rawToken, String newPassword) {
+        PasswordResetToken token = resetRepository.findByTokenHash(hash(rawToken))
+                .filter(t -> t.getExpiresAt().isAfter(LocalDateTime.now()))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "This reset link is invalid or has expired. Request a new one."));
+        User user = userRepository.findById(token.getUserId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such account."));
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+        resetRepository.delete(token);
+        tokenRepository.deleteByUserId(user.getId());
     }
 
     public void logout(String rawToken) {
@@ -101,5 +163,6 @@ public class AuthService {
     @Scheduled(fixedDelay = 21_600_000, initialDelay = 60_000)
     public void purgeExpiredTokens() {
         tokenRepository.deleteByExpiresAtBefore(LocalDateTime.now());
+        resetRepository.deleteByExpiresAtBefore(LocalDateTime.now());
     }
 }

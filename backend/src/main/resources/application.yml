@@ -110,6 +110,16 @@ app:
   base-url: ${APP_BASE_URL:http://localhost:8080}
   # Set to false to stop new people from registering (existing accounts keep working).
   allow-signups: ${APP_ALLOW_SIGNUPS:true}
+  # Which account is the server owner (admin panel). Blank = the first account (id 1).
+  admin-email: ${APP_ADMIN_EMAIL:}
+  # The SERVER's own mailbox for system emails (password-reset links).
+  # Optional — without it, the owner hands out reset links from the admin panel.
+  mail:
+    host: ${APP_MAIL_HOST:}
+    port: ${APP_MAIL_PORT:587}
+    username: ${APP_MAIL_USERNAME:}
+    password: ${APP_MAIL_PASSWORD:}
+    from: ${APP_MAIL_FROM:}
   # Max chat messages per user per minute (each message costs Anthropic API credits).
   chat-rate-limit-per-minute: ${APP_CHAT_RATE_LIMIT:30}
   linkedin:

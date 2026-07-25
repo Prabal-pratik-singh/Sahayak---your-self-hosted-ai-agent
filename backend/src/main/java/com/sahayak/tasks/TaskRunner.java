@@ -91,6 +91,12 @@ public class TaskRunner {
             repository.save(task);
             return;
         }
+        if (owner.isDisabled()) {
+            task.setStatus(ScheduledTask.Status.FAILED);
+            task.setResult("The owner's account is disabled, so this task was not executed.");
+            repository.save(task);
+            return;
+        }
 
         log.info("Executing scheduled task #{} for {}: {}", task.getId(), owner.getEmail(), task.getInstruction());
         try {

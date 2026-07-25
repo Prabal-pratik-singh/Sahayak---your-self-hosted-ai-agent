@@ -335,6 +335,8 @@ export default function SettingsView() {
         </div>
       </section>
 
+      <AdminCard />
+
       <section className="card">
         <div className="card-title">Account</div>
         <div className="setting-row">
@@ -352,5 +354,84 @@ export default function SettingsView() {
         </p>
       </section>
     </div>
+  )
+}
+
+/**
+ * Server-owner panel: every account, today's usage, disable/enable, and
+ * one-click password-reset links. Renders nothing for non-admins (the
+ * overview endpoint answers 403 for them).
+ */
+function AdminCard() {
+  const { user, toast } = useApp()
+  const [users, setUsers] = useState(null) // null = not admin / not loaded
+
+  const load = () =>
+    api('/admin/overview')
+      .then(setUsers)
+      .catch(() => setUsers(null))
+
+  useEffect(() => {
+    load()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!users) return null
+
+  const setDisabled = async (u, disabled) => {
+    try {
+      await api(`/admin/users/${u.id}/disabled`, { method: 'POST', body: { disabled } })
+      toast(`${u.name} ${disabled ? 'disabled' : 'enabled'}`, 'ok')
+      load()
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  const resetLink = async (u) => {
+    try {
+      const { link } = await api(`/admin/users/${u.id}/reset-link`, { method: 'POST' })
+      try {
+        await navigator.clipboard.writeText(link)
+        toast(`Reset link for ${u.name} copied — valid 1 hour`, 'ok')
+      } catch {
+        window.prompt(`Reset link for ${u.name} (copy it):`, link)
+      }
+    } catch (e) {
+      toast(e.message, 'error')
+    }
+  }
+
+  return (
+    <section className="card">
+      <div className="card-title">Admin — server accounts</div>
+      <p className="hint">
+        Only you (the server owner) see this. "Reset link" makes a one-time password link
+        (valid 1 hour) you can send to a locked-out user.
+      </p>
+      {users.map((u) => (
+        <div key={u.id} className="setting-row admin-row">
+          <span>
+            <b>{u.name}</b> {u.disabled && <span className="chip bad">disabled</span>}
+            <br />
+            <small className="hint-inline">
+              {u.email} · {u.messagesToday} msg today · {u.pendingTasks} pending task{u.pendingTasks === 1 ? '' : 's'}
+            </small>
+          </span>
+          <span className="admin-actions">
+            <button className="btn ghost" onClick={() => resetLink(u)}>
+              Reset link
+            </button>
+            {u.id !== user.id && (
+              <button
+                className={`btn ghost ${u.disabled ? '' : 'danger'}`}
+                onClick={() => setDisabled(u, !u.disabled)}
+              >
+                {u.disabled ? 'Enable' : 'Disable'}
+              </button>
+            )}
+          </span>
+        </div>
+      ))}
+    </section>
   )
 }

@@ -110,6 +110,22 @@ public class ProviderAccessService {
     }
 
     /**
+     * When an engine is unavailable mid-conversation (quota exhausted,
+     * provider down, model retired): the next best tool-capable engine to
+     * answer with instead — the user's own keys first (BYOK), then server
+     * engines. Empty when there is nothing to fall back to.
+     */
+    public Optional<ResolvedProvider> failoverFor(Long userId, String failedId, boolean needVision) {
+        return optionsFor(userId).stream()
+                .filter(AccessOption::toolCapable)
+                .filter(o -> !needVision || o.visionCapable())
+                .filter(o -> !o.id().equals(failedId))
+                .sorted(java.util.Comparator.comparing(o -> !o.ownKey())) // own keys first, stable order after
+                .findFirst()
+                .map(o -> resolve(userId, o.id()));
+    }
+
+    /**
      * For messages that include an IMAGE: text-only engines must never receive
      * image input, so when the chosen engine can't see, auto-route this one
      * message to a vision-capable engine — preferring one the user brought

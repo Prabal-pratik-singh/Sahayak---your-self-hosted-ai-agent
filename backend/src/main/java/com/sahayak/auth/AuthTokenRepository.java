@@ -15,4 +15,8 @@ public interface AuthTokenRepository extends JpaRepository<AuthToken, Long> {
 
     @Transactional
     void deleteByExpiresAtBefore(LocalDateTime time);
+
+    /** Revokes every session of one user (password reset, account disabled). */
+    @Transactional
+    void deleteByUserId(Long userId);
 }

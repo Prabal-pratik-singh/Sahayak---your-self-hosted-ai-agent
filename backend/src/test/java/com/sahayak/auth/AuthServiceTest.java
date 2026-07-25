@@ -23,8 +23,11 @@ class AuthServiceTest {
 
     private final UserRepository userRepository = mock(UserRepository.class);
     private final AuthTokenRepository tokenRepository = mock(AuthTokenRepository.class);
+    private final PasswordResetTokenRepository resetRepository = mock(PasswordResetTokenRepository.class);
+    private final com.sahayak.common.SystemMailService systemMail = mock(com.sahayak.common.SystemMailService.class);
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
-    private final AuthService service = new AuthService(userRepository, tokenRepository, encoder, true);
+    private final AuthService service = new AuthService(userRepository, tokenRepository, resetRepository,
+            systemMail, encoder, true, "http://localhost:5173");
 
     @Test
     void registerStoresHashedPasswordAndIssuesToken() {

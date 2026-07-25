@@ -23,6 +23,7 @@ import com.sahayak.integrations.messaging.WebhookService;
 import com.sahayak.integrations.Connection;
 import com.sahayak.monitoring.AiErrorCategory;
 import com.sahayak.monitoring.AiErrorClassifier;
+import com.sahayak.monitoring.ProviderException;
 import com.sahayak.monitoring.ProviderHealthService;
 import com.sahayak.notes.AgentNote;
 import com.sahayak.notes.AgentNoteRepository;
@@ -126,8 +127,54 @@ public class AgentService {
             health.recordSuccess(resolved.healthScope());
             return note.isEmpty() ? reply : note + reply;
         } catch (RuntimeException e) {
-            throw health.failure(resolved.healthScope(), resolved.label(), e);
+            // Record the failure either way; then, if this is the kind of
+            // outage another engine can cover (quota/down/retired model),
+            // answer with the next best engine instead of erroring.
+            ProviderException recorded = health.failure(resolved.healthScope(), resolved.label(), e);
+            var second = failoverWorthy(recorded.category())
+                    ? access.failoverFor(user.id(), resolved.id(), hasImages(files))
+                    : java.util.Optional.<ProviderAccessService.ResolvedProvider>empty();
+            if (second.isEmpty()) {
+                throw recorded;
+            }
+            var fallback = second.get();
+            log.warn("Engine '{}' failed ({}) — failing over to '{}'",
+                    resolved.id(), recorded.category(), fallback.id());
+            String failNote = failoverNote(resolved, fallback, recorded.category());
+            try {
+                String reply = withFlakeRetry(() ->
+                        prepare(fallback, user, conversationRef, message, files).call().content());
+                health.recordSuccess(fallback.healthScope());
+                return note + failNote + reply;
+            } catch (RuntimeException e2) {
+                throw health.failure(fallback.healthScope(), fallback.label(), e2);
+            }
         }
+    }
+
+    /** Outages another engine can cover. A bad key or a model flake is handled elsewhere. */
+    private static boolean failoverWorthy(AiErrorCategory category) {
+        return category == AiErrorCategory.QUOTA
+                || category == AiErrorCategory.PROVIDER_DOWN
+                || category == AiErrorCategory.MODEL_UNAVAILABLE;
+    }
+
+    private static boolean hasImages(List<StoredFile> files) {
+        return files.stream().anyMatch(f -> "image".equals(f.getKind()));
+    }
+
+    /** Honest heads-up that a different engine had to step in for this message. */
+    private static String failoverNote(ProviderAccessService.ResolvedProvider failed,
+                                       ProviderAccessService.ResolvedProvider used,
+                                       AiErrorCategory category) {
+        String why = switch (category) {
+            case QUOTA -> "its usage limit is reached";
+            case PROVIDER_DOWN -> "it is having problems";
+            case MODEL_UNAVAILABLE -> "its model is unavailable";
+            default -> "it is unavailable";
+        };
+        return "_" + failed.label() + " couldn't answer (" + why + "), so "
+                + used.label() + " stepped in for this one._\n\n";
     }
 
     /**
@@ -164,18 +211,43 @@ public class AgentService {
         // before any token is emitted, so resubscribing is safe — and we only
         // retry when NOTHING has reached the user yet (no duplicated text).
         AtomicBoolean emitted = new AtomicBoolean(false);
-        stream = stream
+        Flux<String> primary = stream
                 .doOnNext(t -> emitted.set(true))
                 .retryWhen(Retry.max(1)
                         .filter(e -> !emitted.get()
                                 && AiErrorClassifier.classify(e) == AiErrorCategory.TOOL_CALL_FLAKE)
-                        .doBeforeRetry(s -> log.info("Model fumbled a tool call — retrying the stream once")));
-        if (!note.isEmpty()) {
-            stream = Flux.just(note).concatWith(stream);
-        }
-        return stream
+                        .doBeforeRetry(s -> log.info("Model fumbled a tool call — retrying the stream once")))
                 .doOnComplete(() -> health.recordSuccess(resolved.healthScope()))
+                // records the failure AND wraps it as a classified ProviderException
                 .onErrorMap(e -> health.failure(resolved.healthScope(), resolved.label(), e));
+
+        // Failover: if the engine died before ANY token reached the user and
+        // the outage is coverable (quota/down/retired model), answer with the
+        // next best engine instead — with an honest note in front.
+        Flux<String> withFailover = primary.onErrorResume(e -> {
+            if (emitted.get() || !(e instanceof ProviderException recorded)
+                    || !failoverWorthy(recorded.category())) {
+                return Flux.error(e);
+            }
+            var second = access.failoverFor(user.id(), resolved.id(), hasImages(files));
+            if (second.isEmpty()) {
+                return Flux.error(e);
+            }
+            var fallback = second.get();
+            log.warn("Engine '{}' failed ({}) — failing over to '{}' (stream)",
+                    resolved.id(), recorded.category(), fallback.id());
+            Flux<String> secondStream;
+            try {
+                secondStream = prepare(fallback, user, conversationRef, message, files).stream().content();
+            } catch (RuntimeException e2) {
+                return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
+            }
+            return Flux.just(failoverNote(resolved, fallback, recorded.category()))
+                    .concatWith(secondStream
+                            .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
+                            .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
+        });
+        return note.isEmpty() ? withFailover : Flux.just(note).concatWith(withFailover);
     }
 
     /**

@@ -30,6 +30,10 @@ public class User {
     @Column(nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
+    /** Set by the server owner (admin panel) to block an abusive account. */
+    @Column(nullable = false, columnDefinition = "boolean not null default false")
+    private boolean disabled;
+
     public Long getId() {
         return id;
     }
@@ -68,5 +72,13 @@ public class User {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public boolean isDisabled() {
+        return disabled;
+    }
+
+    public void setDisabled(boolean disabled) {
+        this.disabled = disabled;
     }
 }

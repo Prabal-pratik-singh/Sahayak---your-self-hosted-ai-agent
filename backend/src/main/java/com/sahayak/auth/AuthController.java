@@ -70,4 +70,27 @@ public class AuthController {
         }
         return ResponseEntity.noContent().build();
     }
+
+    public record ForgotRequest(@NotBlank @Email String email) {
+    }
+
+    public record MessageResponse(String message) {
+    }
+
+    /** "Forgot password" — the response never reveals whether the account exists. */
+    @PostMapping("/forgot")
+    public MessageResponse forgot(@Validated @RequestBody ForgotRequest request) {
+        return new MessageResponse(authService.requestReset(request.email()));
+    }
+
+    public record ResetRequest(
+            @NotBlank String token,
+            @NotBlank @Size(min = 8, max = 100) String password) {
+    }
+
+    @PostMapping("/reset")
+    public MessageResponse reset(@Validated @RequestBody ResetRequest request) {
+        authService.resetPassword(request.token(), request.password());
+        return new MessageResponse("Password changed — you can log in with it now.");
+    }
 }

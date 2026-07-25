@@ -1,0 +1,12 @@
+# HTTPS reverse proxy for a public Sahayak server.
+#
+# Install Caddy on the host (https://caddyserver.com/docs/install), replace
+# the domain below, then:  sudo caddy run --config /path/to/Caddyfile
+# Caddy fetches and renews the HTTPS certificate automatically.
+#
+# The app containers bind to 127.0.0.1 only (see docker-compose.yml), so this
+# proxy is the ONLY thing the internet can reach.
+
+yourdomain.com {
+    reverse_proxy 127.0.0.1:5173
+}

@@ -1882,6 +1882,45 @@ kbd {
   margin-top: 14px;
 }
 
+/* auth: forgot/reset + info messages */
+.info-text {
+  color: var(--accent);
+  font-size: 13px;
+  margin: 4px 0 10px;
+}
+
+.auth-mode-title {
+  margin: 2px 0 14px;
+  font-size: 17px;
+}
+
+.link-btn {
+  border: none;
+  background: none;
+  color: var(--faint);
+  font-size: 12.5px;
+  margin-top: 12px;
+  padding: 2px 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn:hover {
+  color: var(--accent);
+}
+
+/* admin panel rows */
+.admin-actions {
+  display: flex;
+  gap: 8px;
+  flex: none;
+}
+
+.admin-row {
+  align-items: center;
+}
+
 /* alternative connect path (e.g. Gmail via Composio) below the direct one */
 .integ-alt {
   margin-top: 14px;
