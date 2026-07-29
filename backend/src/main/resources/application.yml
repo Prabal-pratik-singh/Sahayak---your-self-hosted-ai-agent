@@ -78,6 +78,9 @@ app:
   # Which configured AI provider answers by default: anthropic | openai | gemini | groq.
   # Blank = the first configured one (in that order).
   default-ai: ${APP_DEFAULT_AI:}
+  gemini:
+    # Text-to-image model (rides the same Gemini key; free tier works).
+    image-model: ${GEMINI_IMAGE_MODEL:gemini-2.5-flash-image}
   groq:
     # https://console.groq.com/keys — free tier with generous limits.
     # Groq speaks the OpenAI protocol, so no extra SDK is needed.

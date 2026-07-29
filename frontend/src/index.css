@@ -1882,6 +1882,21 @@ kbd {
   margin-top: 14px;
 }
 
+/* images inside assistant replies (generated images etc.) */
+.md-img {
+  display: block;
+  max-width: min(340px, 100%);
+  max-height: 340px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke);
+  margin: 8px 0;
+}
+
+.md-img-fallback {
+  color: var(--faint);
+  font-size: 13px;
+}
+
 /* auth: forgot/reset + info messages */
 .info-text {
   color: var(--accent);

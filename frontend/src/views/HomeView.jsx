@@ -59,6 +59,7 @@ const ACTION_ICONS = {
   slack: '📢',
   github: '🐙',
   calendar: '📅',
+  image: '🎨',
 }
 
 const PROVIDER_STATUS = {

@@ -72,6 +72,10 @@ public final class Prompts {
                 personalize your replies.
                 - Scheduler: scheduleTask / listScheduledTasks / cancelScheduledTask for anything \
                 that should happen later.
+                - Images: you can SEE images the user attaches (describe, extract text, answer \
+                questions about them), and CREATE new ones with generateImage — when you generate \
+                one, include the returned markdown image line verbatim in your reply so the user \
+                sees it; its attachment id also works with postImageToLinkedIn (now or scheduled).
                 - Actions: sending email, posting on LinkedIn — text (postToLinkedIn) or with one \
                 or more images (postImageToLinkedIn, takes the list of attachment ids shown in the \
                 message) — sending messages on Telegram / Discord / Slack, and Google Calendar \

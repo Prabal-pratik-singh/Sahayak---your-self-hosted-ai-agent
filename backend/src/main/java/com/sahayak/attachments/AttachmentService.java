@@ -97,6 +97,22 @@ public class AttachmentService {
         return AttachmentRef.from(repository.save(stored));
     }
 
+    /**
+     * Stores an image the SERVER generated for this user (trusted internal
+     * path — client uploads go through {@link #store} with full validation).
+     */
+    public AttachmentRef storeGenerated(Long userId, String filename, String mime, byte[] bytes) {
+        StoredFile stored = new StoredFile();
+        stored.setUserId(userId);
+        stored.setConversationId(null);
+        stored.setFilename(sanitizeName(filename));
+        stored.setMime(mime != null && !mime.isBlank() ? mime : "image/png");
+        stored.setKind("image");
+        stored.setSizeBytes(bytes.length);
+        stored.setContent(bytes);
+        return AttachmentRef.from(repository.save(stored));
+    }
+
     /** Owner-scoped read; empty if the file doesn't exist or belongs to someone else. */
     public Optional<StoredFile> fetch(Long userId, Long id) {
         return repository.findByIdAndUserId(id, userId);

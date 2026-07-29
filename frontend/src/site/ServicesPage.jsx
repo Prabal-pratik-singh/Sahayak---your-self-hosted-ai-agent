@@ -15,8 +15,8 @@ const SERVICES = [
     text: 'Push-to-talk in chat, or a hands-free call: it listens, replies out loud, then listens again — like a phone call, no wake word needed.',
   },
   {
-    icon: '🖼️', title: 'Image Understanding', status: 'Live',
-    text: 'Attach a photo and ask "what does it say?" Vision-capable engines read it as a real image — and if your current engine can\'t see, the message auto-routes to one that can, with an honest note.',
+    icon: '🖼️', title: 'Images: See & Create', status: 'Live',
+    text: 'Attach a photo and ask "what does it say?" — vision engines read it (auto-routed if your engine can\'t see). And say "generate an image of…" to create one, view it in chat, and post it straight to LinkedIn.',
   },
   {
     icon: '📄', title: 'Document Analysis', status: 'Live',

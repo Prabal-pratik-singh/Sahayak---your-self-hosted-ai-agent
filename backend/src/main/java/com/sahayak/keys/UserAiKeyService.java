@@ -54,6 +54,16 @@ public class UserAiKeyService {
                 .collect(java.util.stream.Collectors.toSet());
     }
 
+    /**
+     * The user's own DECRYPTED key for this provider — for the few features
+     * that must call a provider API directly instead of through a ChatClient
+     * (e.g. Whisper transcription). Handle with care, never log it.
+     */
+    public Optional<String> rawKey(Long userId, String providerId) {
+        return repository.findByUserIdAndProvider(userId, providerId)
+                .map(stored -> crypto.decrypt(stored.getEncryptedKey()));
+    }
+
     /** The user's own client for this provider, if they saved a key for it. */
     public Optional<ChatClient> clientFor(Long userId, String providerId) {
         return repository.findByUserIdAndProvider(userId, providerId)

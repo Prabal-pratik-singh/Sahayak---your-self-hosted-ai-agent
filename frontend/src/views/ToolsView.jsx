@@ -8,6 +8,7 @@ const TOOLS = [
   { icon: '📚', name: 'Wikipedia', desc: 'Facts and background on anything', prompt: 'Look up on Wikipedia: ' },
   { icon: '🔗', name: 'Read a page', desc: 'Fetches a public URL and reads it for you', prompt: 'Read this page and summarize it: ' },
   { icon: '🖼️', name: 'Read an image', desc: 'Attach a photo (📎) and ask what it shows', prompt: 'What does the attached image say? ' },
+  { icon: '🎨', name: 'Generate an image', desc: 'Describe it — AI draws it, postable to LinkedIn', prompt: 'Generate an image of ' },
   { icon: '📄', name: 'Analyze a document', desc: 'Attach a PDF, Word, text, md or CSV (📎)', prompt: 'Summarize the attached document.' },
   { icon: '🧠', name: 'Remember', desc: 'Long-term notes it keeps about you', prompt: 'Remember that ' },
   { icon: '🗒️', name: 'My notes', desc: 'See everything it remembers', prompt: 'What notes have you saved about me?' },

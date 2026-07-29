@@ -1,7 +1,45 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CopyIcon, CheckIcon } from './Icons.jsx'
+import { tokenStore } from '../api.js'
+
+/**
+ * Images in replies (e.g. generated ones at /api/attachments/N) need the
+ * login token, which a plain <img> can't send — so fetch with auth and show
+ * a blob URL instead.
+ */
+function AuthImage({ src, alt }) {
+  const [url, setUrl] = useState(src && !src.startsWith('/api/') ? src : null)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    if (!src || !src.startsWith('/api/')) return undefined
+    let dead = false
+    let objectUrl = null
+    const token = tokenStore.get()
+    fetch(src, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((res) => (res.ok ? res.blob() : Promise.reject(new Error(String(res.status)))))
+      .then((blob) => {
+        if (dead) return
+        objectUrl = URL.createObjectURL(blob)
+        setUrl(objectUrl)
+      })
+      .catch(() => !dead && setFailed(true))
+    return () => {
+      dead = true
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [src])
+
+  if (failed) return <span className="md-img-fallback">🖼️ (image unavailable)</span>
+  if (!url) return <span className="md-img-fallback">🖼️ loading image…</span>
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer">
+      <img src={url} alt={alt || 'image'} className="md-img" />
+    </a>
+  )
+}
 
 function textOf(node) {
   if (node == null) return ''
@@ -40,6 +78,7 @@ export default function Markdown({ children }) {
         remarkPlugins={[remarkGfm]}
         components={{
           pre: CodeBlock,
+          img: AuthImage,
           a: ({ href, children: kids }) => (
             <a href={href} target="_blank" rel="noopener noreferrer">
               {kids}

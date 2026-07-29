@@ -6,6 +6,8 @@ import com.sahayak.attachments.DocumentTextService;
 import com.sahayak.attachments.StoredFile;
 import com.sahayak.auth.AuthenticatedUser;
 import com.sahayak.conversations.ConversationService;
+import com.sahayak.images.ImageGenerationService;
+import com.sahayak.images.ImageTools;
 import com.sahayak.integrations.ConnectionService;
 import com.sahayak.integrations.composio.ComposioEmailTools;
 import com.sahayak.integrations.composio.ComposioService;
@@ -77,6 +79,7 @@ public class AgentService {
     private final ActivityService activityService;
     private final AttachmentService attachmentService;
     private final DocumentTextService documentTextService;
+    private final ImageGenerationService imageGenerationService;
 
     public AgentService(ProviderAccessService access,
                         ScheduledTaskRepository taskRepository,
@@ -94,7 +97,8 @@ public class AgentService {
                         ProviderHealthService health,
                         ActivityService activityService,
                         AttachmentService attachmentService,
-                        DocumentTextService documentTextService) {
+                        DocumentTextService documentTextService,
+                        ImageGenerationService imageGenerationService) {
         this.access = access;
         this.taskRepository = taskRepository;
         this.noteRepository = noteRepository;
@@ -112,6 +116,7 @@ public class AgentService {
         this.activityService = activityService;
         this.attachmentService = attachmentService;
         this.documentTextService = documentTextService;
+        this.imageGenerationService = imageGenerationService;
     }
 
     /** @param provider AI provider id ("anthropic", "openai", "gemini", "groq"); null/blank = default */
@@ -333,6 +338,8 @@ public class AgentService {
         tools.add(new SchedulerTools(taskRepository, user.id(), resolved.id()));
         tools.add(new MemoryTools(noteRepository, user.id()));
         tools.add(webTools);
+        // Always available: falls back to a keyless free image engine.
+        tools.add(new ImageTools(imageGenerationService, attachmentService, activityService, user.id()));
         tools.add(new MessagingTools(telegramService, webhookService,
                 connectionService.telegramConfig(user.id()),
                 connectionService.webhookUrl(user.id(), Connection.Type.DISCORD),
