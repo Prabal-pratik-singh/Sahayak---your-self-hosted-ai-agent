@@ -1882,6 +1882,17 @@ kbd {
   margin-top: 14px;
 }
 
+/* which brain answered (smart-router transparency) */
+.brain-tag {
+  display: block;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
 /* images inside assistant replies (generated images etc.) */
 .md-img {
   display: block;

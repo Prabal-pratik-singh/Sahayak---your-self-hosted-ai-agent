@@ -95,6 +95,9 @@ function Bubble({ message, user, onRetry }) {
             <CopyIcon />
           </button>
         )}
+        {!message.streaming && !message.error && message.brain && (
+          <span className="brain-tag" title="Which AI engine answered">{message.brain}</span>
+        )}
       </div>
     </div>
   )
@@ -266,12 +269,16 @@ export default function ChatView() {
     }
 
     let spoken = ''
+    let brain = null
     try {
       let streamedError = null
       await streamChat(body, {
         onToken: (t) => {
           spoken += t
           appendToLast(t)
+        },
+        onMeta: (m) => {
+          brain = m?.brain || null
         },
         onError: (msg) => {
           streamedError = msg
@@ -286,7 +293,7 @@ export default function ChatView() {
         // A "successful" stream with zero content used to leave a blank bubble.
         finishLast({ error: true, content: 'The AI returned an empty reply — please try again.', retryFor: text })
       } else {
-        finishLast({})
+        finishLast({ brain })
         if (settings.voiceReplies) speak(spoken)
       }
     } catch {
@@ -294,7 +301,7 @@ export default function ChatView() {
       try {
         const data = await api('/chat', { method: 'POST', body })
         if (data.reply?.trim()) {
-          finishLast({ content: data.reply })
+          finishLast({ content: data.reply, brain: data.brain || null })
           if (settings.voiceReplies) speak(data.reply)
         } else {
           finishLast({ error: true, content: 'The AI returned an empty reply — please try again.', retryFor: text })
@@ -436,6 +443,7 @@ export default function ChatView() {
               value={settings.defaultProvider || models.defaultId}
               onChange={(e) => settings.set({ defaultProvider: e.target.value })}
             >
+              <option value="auto">⚡ Auto · smart pick</option>
               {models.options.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.label}

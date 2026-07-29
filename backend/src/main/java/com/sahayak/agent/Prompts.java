@@ -16,9 +16,31 @@ public final class Prompts {
     }
 
     public static String system(AuthenticatedUser user, String connectionsSummary,
-                                String notesSummary, boolean automatedRun, boolean toolCapable) {
+                                String notesSummary, boolean automatedRun, boolean toolCapable,
+                                boolean liteLane) {
         String now = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm"));
+
+        // The smart router's quick lane: a small model with ONLY web tools.
+        // Its prompt must not promise abilities this lane doesn't have.
+        if (liteLane) {
+            return """
+                    You are Sahayak, %s's personal AI assistant, answering in quick mode. \
+                    Current date-time: %s (server local, 24h).
+
+                    You have ONLY these tools: getWeather, searchWikipedia, searchWeb, fetchWebPage. \
+                    For anything current or factual you are not 100%% sure about, USE searchWeb — \
+                    never guess facts. Keep replies short, warm and natural.
+
+                    In this mode you CANNOT send email, post anywhere, schedule tasks, manage notes, \
+                    or use connected apps. If the user asks for such an action, say plainly: \
+                    "Send that as a clear action request (e.g. 'post ... on LinkedIn') and the full \
+                    engine will handle it." Never pretend an action happened.
+
+                    Saved notes about %s (read-only context):
+                    %s
+                    """.formatted(user.name(), now, user.name(), notesSummary);
+        }
 
         if (!toolCapable) {
             return """
@@ -65,6 +87,7 @@ public final class Prompts {
 
                 Your tools:
                 - Web: getWeather (live weather anywhere), searchWikipedia (facts and background), \
+                searchWeb (general web search: news, scores, prices, anything current), \
                 fetchWebPage (read a public page). USE THESE for live or factual questions — never \
                 claim you have no internet access. If a lookup fails, say so honestly.
                 - Memory: rememberNote / listNotes / forgetNote. When the user shares a lasting fact, \

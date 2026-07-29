@@ -25,19 +25,83 @@ public class ProviderAccessService {
                                boolean visionCapable) {
     }
 
-    /** A fully resolved choice, ready to run a chat turn. */
+    /**
+     * A fully resolved choice, ready to run a chat turn.
+     *
+     * @param liteTools true for the router's quick lane: a small model that
+     *                  gets ONLY the web toolbelt (small models fumble large
+     *                  tool sets) and a trimmed system prompt.
+     */
     public record ResolvedProvider(String id, String label, ChatClient client, String healthScope,
-                                   boolean toolCapable, boolean visionCapable) {
+                                   boolean toolCapable, boolean visionCapable, boolean liteTools) {
+        public ResolvedProvider(String id, String label, ChatClient client, String healthScope,
+                                boolean toolCapable, boolean visionCapable) {
+            this(id, label, client, healthScope, toolCapable, visionCapable, false);
+        }
     }
+
+    /** Pseudo-provider id the client sends to ask for smart routing. */
+    public static final String AUTO_ID = "auto";
+
+    // Clearly-simple messages go to the quick lane. Anything smelling of
+    // actions, code or real reasoning gets the full engine — when unsure,
+    // route heavy: a wasted big-model call beats a dumb answer.
+    private static final java.util.regex.Pattern NEEDS_MUSCLE = java.util.regex.Pattern.compile(
+            "\\b(post|schedule|remind|reminder|email|mail|send|calendar|event|meeting|invite"
+                    + "|issue|repo|github|linkedin|telegram|slack|discord|gmail"
+                    + "|generate|image|picture|photo|poster|logo"
+                    + "|note|remember|forget|task|cancel|upload|publish|tweet|draft"
+                    + "|code|coding|bug|debug|error|function|script|program|java|python|javascript|sql|api"
+                    + "|explain|analy[sz]e|solve|prove|calculate|essay|write|plan|summari[sz]e|compare|review"
+                    // current-facts questions: the big model reliably uses searchWeb, the small one shrugs
+                    + "|latest|current|today|tonight|tomorrow|yesterday|news|price|cost|score|match|won|winner"
+                    + "|version|release|weather|stock|rate|when is|who is|where is)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+    private static final int SIMPLE_MAX_CHARS = 220;
 
     private final AiModelRegistry registry;
     private final ChatClientFactory factory;
     private final UserAiKeyService userKeys;
+    private final String serverGroqKey;
+    private final String lightModel;
+    private volatile ChatClient lightClient; // lazy; benign if two threads race to build it
 
-    public ProviderAccessService(AiModelRegistry registry, ChatClientFactory factory, UserAiKeyService userKeys) {
+    public ProviderAccessService(AiModelRegistry registry, ChatClientFactory factory, UserAiKeyService userKeys,
+                                 @org.springframework.beans.factory.annotation.Value("${app.groq.api-key:}")
+                                 String serverGroqKey,
+                                 @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:llama-3.1-8b-instant}")
+                                 String lightModel) {
         this.registry = registry;
         this.factory = factory;
         this.userKeys = userKeys;
+        this.serverGroqKey = serverGroqKey;
+        this.lightModel = lightModel;
+    }
+
+    /**
+     * Smart routing ("Auto" in the brain dropdown): clearly-simple chat goes
+     * to a small fast model on its own free-quota bucket, everything else to
+     * the full default engine. Falls back to the default when no light lane
+     * is available. Escalation on failure rides the existing failover.
+     */
+    public ResolvedProvider resolveAuto(Long userId, String message, boolean hasAttachments) {
+        if (!hasAttachments && !serverGroqKey.isBlank() && isSimple(message)) {
+            if (lightClient == null) {
+                lightClient = factory.createWithModel("groq", serverGroqKey, lightModel);
+            }
+            // id "quick" is router-internal: it never appears in optionsFor,
+            // so failoverFor() naturally escalates to the full engines.
+            return new ResolvedProvider("quick", "Quick", lightClient, "groq:light", true, false, true);
+        }
+        return resolve(userId, null);
+    }
+
+    static boolean isSimple(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        String text = message.strip();
+        return text.length() <= SIMPLE_MAX_CHARS && !NEEDS_MUSCLE.matcher(text).find();
     }
 
     public List<AccessOption> optionsFor(Long userId) {

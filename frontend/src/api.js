@@ -100,7 +100,7 @@ export async function uploadFile(file, conversationId) {
  * single "error" event. Resolves when the stream ends; throws early if the
  * request itself is rejected (so the caller can fall back to /api/chat).
  */
-export async function streamChat(body, { onToken, onError, signal } = {}) {
+export async function streamChat(body, { onToken, onMeta, onError, signal } = {}) {
   let res
   try {
     res = await fetch('/api/chat/stream', {
@@ -143,6 +143,7 @@ export async function streamChat(body, { onToken, onError, signal } = {}) {
       /* keep raw */
     }
     if (event === 'token') onToken?.(payload)
+    else if (event === 'meta') onMeta?.(payload)
     else if (event === 'error') onError?.(payload)
   }
 

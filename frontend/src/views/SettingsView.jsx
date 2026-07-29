@@ -324,7 +324,8 @@ export default function SettingsView() {
             value={settings.defaultProvider}
             onChange={(e) => settings.set({ defaultProvider: e.target.value })}
           >
-            <option value="">Automatic</option>
+            <option value="">Server default</option>
+            <option value="auto">⚡ Auto — smart router (saves your free limits)</option>
             {(models?.options || []).map((o) => (
               <option key={o.id} value={o.id}>
                 {o.label} ({o.model}){o.source === 'your key' ? ' · your key' : ''}

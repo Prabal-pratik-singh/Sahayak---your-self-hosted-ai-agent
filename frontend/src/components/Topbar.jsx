@@ -112,6 +112,7 @@ export default function Topbar() {
               value={settings.defaultProvider || models.defaultId}
               onChange={(e) => settings.set({ defaultProvider: e.target.value })}
             >
+              <option value="auto">⚡ Auto</option>
               {models.options.map((o) => (
                 <option key={o.id} value={o.id}>{o.label}</option>
               ))}

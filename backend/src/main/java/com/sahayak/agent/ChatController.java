@@ -39,7 +39,7 @@ public class ChatController {
             @Size(max = 5) List<Long> attachmentIds) {
     }
 
-    public record ChatResponse(String reply) {
+    public record ChatResponse(String reply, String brain) {
     }
 
     private final AgentService agentService;
@@ -56,8 +56,9 @@ public class ChatController {
     public ChatResponse chat(@Validated @RequestBody ChatRequest request, Authentication authentication) {
         var user = checkedUser(authentication);
         requireContent(request);
-        return new ChatResponse(agentService.chat(
-                user, conversationRef(request), request.message(), request.provider(), request.attachmentIds()));
+        var result = agentService.chat(
+                user, conversationRef(request), request.message(), request.provider(), request.attachmentIds());
+        return new ChatResponse(result.reply(), result.brain());
     }
 
     /**
@@ -70,12 +71,16 @@ public class ChatController {
                                                     Authentication authentication) {
         var user = checkedUser(authentication);
         requireContent(request);
-        return agentService.chatStream(user, conversationRef(request), request.message(), request.provider(),
-                        request.attachmentIds())
-                // If the provider stalls (no token for this long), fail loudly
-                // instead of leaving the user with an eternal spinner.
-                .timeout(Duration.ofSeconds(120))
-                .map(token -> ServerSentEvent.builder(json(token)).event("token").build())
+        var streamReply = agentService.chatStream(user, conversationRef(request), request.message(),
+                request.provider(), request.attachmentIds());
+        // First event: which brain answers (rendered as a small tag in the UI).
+        var meta = ServerSentEvent.builder(jsonObject(java.util.Map.of("brain", streamReply.brain())))
+                .event("meta").build();
+        return Flux.just(meta).concatWith(streamReply.stream()
+                        // If the provider stalls (no token for this long), fail loudly
+                        // instead of leaving the user with an eternal spinner.
+                        .timeout(Duration.ofSeconds(120))
+                        .map(token -> ServerSentEvent.builder(json(token)).event("token").build()))
                 .concatWith(Flux.just(ServerSentEvent.builder("\"done\"").event("done").build()))
                 .onErrorResume(e -> {
                     String message;
@@ -124,6 +129,15 @@ public class ChatController {
             return objectMapper.writeValueAsString(value);
         } catch (Exception e) {
             return "\"\"";
+        }
+    }
+
+    /** Serializes a small map as a JSON object for structured SSE events. */
+    private String jsonObject(java.util.Map<String, String> value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            return "{}";
         }
     }
 }

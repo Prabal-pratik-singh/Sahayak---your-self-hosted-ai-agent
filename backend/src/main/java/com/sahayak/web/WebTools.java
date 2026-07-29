@@ -32,9 +32,11 @@ public class WebTools {
     private final RestClient http;        // trusted, fixed APIs (Open-Meteo, Wikipedia)
     private final RestClient pageFetcher; // arbitrary user URLs: guarded, no redirects
     private final ObjectMapper mapper;
+    private final WebSearchService webSearch;
 
-    public WebTools(RestClient.Builder restClientBuilder, ObjectMapper mapper) {
+    public WebTools(RestClient.Builder restClientBuilder, ObjectMapper mapper, WebSearchService webSearch) {
         this.mapper = mapper;
+        this.webSearch = webSearch;
         this.http = restClientBuilder
                 .defaultHeader(HttpHeaders.USER_AGENT, USER_AGENT)
                 .build();
@@ -129,6 +131,16 @@ public class WebTools {
         } catch (Exception e) {
             return "ERROR: Wikipedia search failed: " + e.getMessage();
         }
+    }
+
+    @Tool(description = """
+            Search the whole web — news, sports scores, prices, products, businesses, current \
+            events, anything Wikipedia doesn't cover. Returns top results with titles, URLs and \
+            snippets. When more detail is needed, follow up with fetchWebPage on the best result. \
+            ALWAYS prefer this over guessing when a question is about something current or specific.""")
+    public String searchWeb(
+            @ToolParam(description = "What to search for, like a search-engine query") String query) {
+        return webSearch.search(query);
     }
 
     @Tool(description = """

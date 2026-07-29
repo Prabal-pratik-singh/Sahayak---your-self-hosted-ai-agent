@@ -137,6 +137,22 @@ public class ChatClientFactory {
         return ChatClient.builder(buildModel(providerId, apiKey)).build();
     }
 
+    /**
+     * A client on a SPECIFIC model instead of the provider's configured one —
+     * used by the smart router's light lane (e.g. Groq's small instant model,
+     * whose free-tier quota is a separate bucket from the big model's).
+     * Shares the same conversation memory as everything else.
+     */
+    public ChatClient createWithModel(String providerId, String apiKey, String modelName) {
+        ChatModel model = switch (providerId) {
+            case "groq" -> openAiStyle(apiKey, "https://api.groq.com/openai", null, modelName);
+            case "openai" -> openAiStyle(apiKey, null, null, modelName);
+            default -> throw new IllegalArgumentException(
+                    "createWithModel does not support provider '" + providerId + "' yet.");
+        };
+        return ChatClient.builder(model).defaultAdvisors(memoryAdvisor).build();
+    }
+
     private ChatModel buildModel(String providerId, String apiKey) {
         return switch (providerId) {
             case "anthropic" -> AnthropicChatModel.builder()

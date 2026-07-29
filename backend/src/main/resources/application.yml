@@ -81,11 +81,21 @@ app:
   gemini:
     # Text-to-image model (rides the same Gemini key; free tier works).
     image-model: ${GEMINI_IMAGE_MODEL:gemini-2.5-flash-image}
+  search:
+    # Web search engines, tried in this order:
+    # 1. Brave API key (free tier, needs card at signup)
+    # 2. Tavily API key (free 1000/mo, EMAIL-ONLY signup — recommended)
+    # 3. keyless DuckDuckGo scrape (often bot-blocked on home networks)
+    brave-key: ${BRAVE_SEARCH_API_KEY:}
+    tavily-key: ${TAVILY_API_KEY:}
   groq:
     # https://console.groq.com/keys — free tier with generous limits.
     # Groq speaks the OpenAI protocol, so no extra SDK is needed.
     api-key: ${GROQ_API_KEY:}
     model: ${GROQ_MODEL:openai/gpt-oss-120b}
+    # Small fast model for the smart router's quick lane — a SEPARATE
+    # free-quota bucket, so chit-chat stops draining the big model's limits.
+    light-model: ${GROQ_LIGHT_MODEL:llama-3.1-8b-instant}
   github:
     # https://github.com/settings/tokens — any GitHub account gets free
     # (rate-limited) model access; the key is a GitHub token.

@@ -119,18 +119,26 @@ public class AgentService {
         this.imageGenerationService = imageGenerationService;
     }
 
-    /** @param provider AI provider id ("anthropic", "openai", "gemini", "groq"); null/blank = default */
-    public String chat(AuthenticatedUser user, String conversationRef, String message, String provider,
-                       List<Long> attachmentIds) {
+    /** A finished turn: the reply text plus which brain (lane) answered it. */
+    public record AgentReply(String reply, String brain) {
+    }
+
+    /** A streaming turn: the brain label is known up front, tokens follow. */
+    public record StreamReply(String brain, Flux<String> stream) {
+    }
+
+    /** @param provider AI provider id, "auto" for smart routing; null/blank = default */
+    public AgentReply chat(AuthenticatedUser user, String conversationRef, String message, String provider,
+                           List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
-        var chosen = access.resolve(user.id(), provider);
+        var chosen = resolveLane(user.id(), provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
         String note = visionNote(chosen, resolved);
         try {
             String reply = withFlakeRetry(() ->
                     prepare(resolved, user, conversationRef, message, files).call().content());
             health.recordSuccess(resolved.healthScope());
-            return note.isEmpty() ? reply : note + reply;
+            return new AgentReply(note.isEmpty() ? reply : note + reply, brainLabel(resolved));
         } catch (RuntimeException e) {
             // Record the failure either way; then, if this is the kind of
             // outage another engine can cover (quota/down/retired model),
@@ -150,11 +158,27 @@ public class AgentService {
                 String reply = withFlakeRetry(() ->
                         prepare(fallback, user, conversationRef, message, files).call().content());
                 health.recordSuccess(fallback.healthScope());
-                return note + failNote + reply;
+                return new AgentReply(note + failNote + reply, brainLabel(fallback));
             } catch (RuntimeException e2) {
                 throw health.failure(fallback.healthScope(), fallback.label(), e2);
             }
         }
+    }
+
+    /** "auto" → the smart router picks the lane; anything else resolves as before. */
+    private ProviderAccessService.ResolvedProvider resolveLane(Long userId, String provider,
+                                                               String message, List<StoredFile> files) {
+        if (ProviderAccessService.AUTO_ID.equalsIgnoreCase(provider == null ? "" : provider.trim())) {
+            var lane = access.resolveAuto(userId, message, !files.isEmpty());
+            log.info("Auto router picked '{}' lane", lane.liteTools() ? "quick" : lane.id());
+            return lane;
+        }
+        return access.resolve(userId, provider);
+    }
+
+    /** What the UI shows as "who answered": the quick lane gets its own name. */
+    private static String brainLabel(ProviderAccessService.ResolvedProvider resolved) {
+        return resolved.liteTools() ? "Quick" : resolved.label();
     }
 
     /** Outages another engine can cover. A bad key or a model flake is handled elsewhere. */
@@ -200,10 +224,10 @@ public class AgentService {
     }
 
     /** Streaming variant: emits the reply token by token. Every outcome is health-tracked. */
-    public Flux<String> chatStream(AuthenticatedUser user, String conversationRef, String message, String provider,
-                                   List<Long> attachmentIds) {
+    public StreamReply chatStream(AuthenticatedUser user, String conversationRef, String message, String provider,
+                                  List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
-        var chosen = access.resolve(user.id(), provider);
+        var chosen = resolveLane(user.id(), provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
         String note = visionNote(chosen, resolved);
         Flux<String> stream;
@@ -252,7 +276,8 @@ public class AgentService {
                             .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
                             .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
         });
-        return note.isEmpty() ? withFailover : Flux.just(note).concatWith(withFailover);
+        Flux<String> finalStream = note.isEmpty() ? withFailover : Flux.just(note).concatWith(withFailover);
+        return new StreamReply(brainLabel(resolved), finalStream);
     }
 
     /**
@@ -316,7 +341,7 @@ public class AgentService {
 
         var spec = resolved.client().prompt()
                 .system(Prompts.system(user, connectionService.promptSummary(user.id()),
-                        notesSummary(user.id()), automatedRun, resolved.toolCapable()))
+                        notesSummary(user.id()), automatedRun, resolved.toolCapable(), resolved.liteTools()))
                 .user(u -> {
                     u.text(text);
                     if (!images.isEmpty()) {
@@ -330,6 +355,12 @@ public class AgentService {
         // model to be upfront about it.
         if (!resolved.toolCapable()) {
             return spec;
+        }
+
+        // The router's quick lane: a small model that fumbles big tool sets,
+        // so it gets ONLY the web toolbelt (weather, wiki, search, fetch).
+        if (resolved.liteTools()) {
+            return spec.tools(webTools);
         }
 
         List<Object> tools = new ArrayList<>();
