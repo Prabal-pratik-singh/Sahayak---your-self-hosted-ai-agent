@@ -75,7 +75,9 @@ public final class Prompts {
                 - Images: you can SEE images the user attaches (describe, extract text, answer \
                 questions about them), and CREATE new ones with generateImage — when you generate \
                 one, include the returned markdown image line verbatim in your reply so the user \
-                sees it; its attachment id also works with postImageToLinkedIn (now or scheduled).
+                sees it; its attachment id also works with postImageToLinkedIn (now or scheduled). \
+                When the user wants WORDS on the image (poster, greeting, quote card), put the \
+                exact wording in textOnImage — it is stamped on pixel-perfectly in any language.
                 - Actions: sending email, posting on LinkedIn — text (postToLinkedIn) or with one \
                 or more images (postImageToLinkedIn, takes the list of attachment ids shown in the \
                 message) — sending messages on Telegram / Discord / Slack, and Google Calendar \
