@@ -46,6 +46,8 @@ services:
       GROQ_LIGHT_MODEL: ${GROQ_LIGHT_MODEL:-llama-3.1-8b-instant}
       BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2:3b}
       GITHUB_MODELS_KEY: ${GITHUB_MODELS_KEY:-}
       CEREBRAS_API_KEY: ${CEREBRAS_API_KEY:-}
       CEREBRAS_MODEL: ${CEREBRAS_MODEL:-llama-3.3-70b}
@@ -93,6 +95,21 @@ services:
     ports:
       - "5173:80"
 
+  # Sahayak's OWN brain: a small local model for chit-chat — zero API cost,
+  # no quota, works offline. OPTIONAL: on low-RAM servers run
+  # `docker compose stop ollama` (or delete this service) and the router
+  # quietly uses the API lanes instead. First start downloads the model
+  # (~2 GB) automatically; needs ~4 GB free RAM while answering.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: sahayak-ollama
+    profiles: ["app"]
+    volumes:
+      - sahayak-ollama:/root/.ollama
+    ports:
+      - "127.0.0.1:11434:11434"
+
 volumes:
   sahayak-pgdata:
   sahayak-secret:
+  sahayak-ollama:

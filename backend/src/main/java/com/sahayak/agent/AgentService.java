@@ -182,7 +182,7 @@ public class AgentService {
                                                                String message, List<StoredFile> files) {
         if (ProviderAccessService.AUTO_ID.equalsIgnoreCase(provider == null ? "" : provider.trim())) {
             var lane = access.resolveAuto(userId, message, !files.isEmpty());
-            log.info("Auto router picked '{}' lane", lane.liteTools() ? "quick" : lane.id());
+            log.info("Auto router picked '{}' lane", lane.id());
             return lane;
         }
         return access.resolve(userId, provider);
@@ -190,10 +190,9 @@ public class AgentService {
 
     /** What the UI shows as "who answered": engine + the concrete model. */
     private static String brainLabel(ProviderAccessService.ResolvedProvider resolved) {
-        String engine = resolved.liteTools() ? "Quick" : resolved.label();
         return resolved.model() == null || resolved.model().isBlank()
-                ? engine
-                : engine + " · " + resolved.model();
+                ? resolved.label()
+                : resolved.label() + " · " + resolved.model();
     }
 
     /** A small model's tool call that leaked into the text instead of being executed. */

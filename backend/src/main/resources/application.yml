@@ -81,6 +81,11 @@ app:
   gemini:
     # Text-to-image model (rides the same Gemini key; free tier works).
     image-model: ${GEMINI_IMAGE_MODEL:gemini-2.5-flash-image}
+  ollama:
+    # The optional LOCAL brain (Ollama container): zero-cost chit-chat lane.
+    # When unreachable, the smart router silently uses the API lanes.
+    base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+    model: ${OLLAMA_MODEL:llama3.2:3b}
   search:
     # Web search engines, tried in this order:
     # 1. Brave API key (free tier, needs card at signup)

@@ -153,6 +153,17 @@ public class ChatClientFactory {
         return ChatClient.builder(model).defaultAdvisors(memoryAdvisor).build();
     }
 
+    /**
+     * A client for ANY OpenAI-protocol endpoint by base URL — used for the
+     * local Ollama brain (http://ollama:11434/v1), which needs no real key.
+     * Shares the same conversation memory as every other engine.
+     */
+    public ChatClient createOpenAiCompatible(String baseUrl, String modelName) {
+        return ChatClient.builder(openAiStyle("local-no-key", baseUrl, null, modelName))
+                .defaultAdvisors(memoryAdvisor)
+                .build();
+    }
+
     private ChatModel buildModel(String providerId, String apiKey) {
         return switch (providerId) {
             case "anthropic" -> AnthropicChatModel.builder()

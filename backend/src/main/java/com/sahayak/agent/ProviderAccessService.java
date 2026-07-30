@@ -61,8 +61,11 @@ public class ProviderAccessService {
     // "function=searchWeb>{...}" as text. So questions always go heavy; the
     // quick lane keeps only greetings/chit-chat, which it is actually good at.
     private static final java.util.regex.Pattern QUESTION_SHAPED = java.util.regex.Pattern.compile(
-            "\\?|\\b(what|who|whom|whose|when|where|why|how|which|is|are|was|were|does|do|did|can"
-                    + "|could|should|would|will|tell me|kya|kaun|kab|kaha|kyu|kyon|kaise)\\b",
+            // question words count anywhere; helper verbs (is/are/can/...) only
+            // when the message STARTS with them — "you are awesome" is not a question
+            "\\?|\\b(what|who|whom|whose|when|where|why|how|which|tell me"
+                    + "|kya|kaun|kab|kaha|kyu|kyon|kaise)\\b"
+                    + "|^(is|are|was|were|does|do|did|can|could|should|would|will)\\b",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     // …but purely social questions are still chit-chat — keep them free.
@@ -74,11 +77,13 @@ public class ProviderAccessService {
     private final AiModelRegistry registry;
     private final ChatClientFactory factory;
     private final UserAiKeyService userKeys;
+    private final OllamaService ollama;
     private final String serverGroqKey;
     private final String lightModel;
     private volatile ChatClient lightClient; // lazy; benign if two threads race to build it
 
     public ProviderAccessService(AiModelRegistry registry, ChatClientFactory factory, UserAiKeyService userKeys,
+                                 OllamaService ollama,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.api-key:}")
                                  String serverGroqKey,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:llama-3.1-8b-instant}")
@@ -86,25 +91,33 @@ public class ProviderAccessService {
         this.registry = registry;
         this.factory = factory;
         this.userKeys = userKeys;
+        this.ollama = ollama;
         this.serverGroqKey = serverGroqKey;
         this.lightModel = lightModel;
     }
 
     /**
-     * Smart routing ("Auto" in the brain dropdown): clearly-simple chat goes
-     * to a small fast model on its own free-quota bucket, everything else to
-     * the full default engine. Falls back to the default when no light lane
-     * is available. Escalation on failure rides the existing failover.
+     * Smart routing ("Auto" in the brain dropdown), cheapest capable lane first:
+     * 1. LOCAL — Sahayak's own brain via Ollama: zero cost, no quota. Optional;
+     *    folds away when the container isn't running or the model isn't pulled.
+     * 2. QUICK — small fast model on Groq (its own free-quota bucket).
+     * 3. the full default engine for everything else.
+     * Escalation on failure rides the existing failover (lane ids "local" and
+     * "quick" never appear in optionsFor, so failoverFor picks a full engine).
      */
     public ResolvedProvider resolveAuto(Long userId, String message, boolean hasAttachments) {
-        if (!hasAttachments && !serverGroqKey.isBlank() && isSimple(message)) {
-            if (lightClient == null) {
-                lightClient = factory.createWithModel("groq", serverGroqKey, lightModel);
+        if (!hasAttachments && isSimple(message)) {
+            if (ollama.available()) {
+                return new ResolvedProvider("local", "Local", ollama.model(), ollama.client(), "local",
+                        true, false, true);
             }
-            // id "quick" is router-internal: it never appears in optionsFor,
-            // so failoverFor() naturally escalates to the full engines.
-            return new ResolvedProvider("quick", "Quick", lightModel, lightClient, "groq:light",
-                    true, false, true);
+            if (!serverGroqKey.isBlank()) {
+                if (lightClient == null) {
+                    lightClient = factory.createWithModel("groq", serverGroqKey, lightModel);
+                }
+                return new ResolvedProvider("quick", "Quick", lightModel, lightClient, "groq:light",
+                        true, false, true);
+            }
         }
         return resolve(userId, null);
     }
