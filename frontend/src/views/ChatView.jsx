@@ -504,11 +504,13 @@ export default function ChatView() {
         )}
         <button
           className={`icon-btn ${settings.voiceReplies ? 'active' : ''}`}
-          title={settings.voiceReplies ? 'Voice replies: on' : 'Voice replies: off'}
+          title={settings.voiceReplies ? 'Voice replies: ON — click to stop reading answers aloud' : 'Voice replies: off — click to have answers read aloud'}
           aria-label={settings.voiceReplies ? 'Turn voice replies off' : 'Turn voice replies on'}
           onClick={() => {
-            if (settings.voiceReplies) stopSpeaking()
-            settings.set({ voiceReplies: !settings.voiceReplies })
+            const next = !settings.voiceReplies
+            if (!next) stopSpeaking()
+            settings.set({ voiceReplies: next })
+            toast(next ? '🔊 Voice replies ON — answers will be read aloud' : '🔇 Voice replies off', 'info')
           }}
         >
           <SpeakerIcon on={settings.voiceReplies} />
