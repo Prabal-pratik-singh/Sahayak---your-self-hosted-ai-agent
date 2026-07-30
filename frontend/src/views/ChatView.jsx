@@ -72,6 +72,11 @@ function Bubble({ message, user, onRetry }) {
         <div className="msg-bubble">
           <MessageAttachments attachments={message.attachments} />
           {message.content}
+          {message.content && (
+            <button className="msg-copy" title="Copy your message" aria-label="Copy your message" onClick={copy}>
+              <CopyIcon />
+            </button>
+          )}
         </div>
         <span className="avatar small">{(user.name || '?')[0].toUpperCase()}</span>
       </div>

@@ -11,6 +11,7 @@ import { tokenStore } from '../api.js'
  */
 function AuthImage({ src, alt }) {
   const [url, setUrl] = useState(src && !src.startsWith('/api/') ? src : null)
+  const [ext, setExt] = useState('png')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -23,6 +24,7 @@ function AuthImage({ src, alt }) {
       .then((blob) => {
         if (dead) return
         objectUrl = URL.createObjectURL(blob)
+        setExt(blob.type.includes('jpeg') ? 'jpg' : blob.type.includes('webp') ? 'webp' : 'png')
         setUrl(objectUrl)
       })
       .catch(() => !dead && setFailed(true))
@@ -34,10 +36,17 @@ function AuthImage({ src, alt }) {
 
   if (failed) return <span className="md-img-fallback">🖼️ (image unavailable)</span>
   if (!url) return <span className="md-img-fallback">🖼️ loading image…</span>
+  const attachmentId = src?.match(/\/api\/attachments\/(\d+)/)?.[1]
+  const filename = `sahayak-image${attachmentId ? '-' + attachmentId : ''}.${ext}`
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer">
-      <img src={url} alt={alt || 'image'} className="md-img" />
-    </a>
+    <span className="md-img-wrap">
+      <a href={url} target="_blank" rel="noopener noreferrer">
+        <img src={url} alt={alt || 'image'} className="md-img" />
+      </a>
+      <a className="md-img-download" href={url} download={filename}>
+        ⤓ Download image
+      </a>
+    </span>
   )
 }
 

@@ -1908,6 +1908,23 @@ kbd {
   font-size: 13px;
 }
 
+.md-img-wrap {
+  display: inline-block;
+}
+
+.md-img-download {
+  display: inline-block;
+  font-size: 11.5px;
+  color: var(--faint) !important;
+  text-decoration: none;
+  margin-bottom: 6px;
+}
+
+.md-img-download:hover {
+  color: var(--accent) !important;
+  text-decoration: underline;
+}
+
 /* auth: forgot/reset + info messages */
 .info-text {
   color: var(--accent);
