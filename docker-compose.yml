@@ -104,10 +104,17 @@ services:
     image: ollama/ollama:latest
     container_name: sahayak-ollama
     profiles: ["app"]
+    environment:
+      # Keep the model warm so replies start instantly instead of paying a
+      # cold reload after 5 idle minutes. RAM is freed when the container stops.
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-2h}
+      OLLAMA_FLASH_ATTENTION: "1"
     volumes:
       - sahayak-ollama:/root/.ollama
     ports:
       - "127.0.0.1:11434:11434"
+    # Have an NVIDIA GPU? Add the overlay for a big speedup:
+    #   docker compose -f docker-compose.yml -f deploy/docker-compose.gpu.yml --profile app up -d
 
 volumes:
   sahayak-pgdata:

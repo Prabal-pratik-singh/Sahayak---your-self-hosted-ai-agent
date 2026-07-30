@@ -1,0 +1,14 @@
+# GPU overlay for the local brain — NVIDIA only.
+# Usage:
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.gpu.yml --profile app up -d
+# (Or copy this content into a local docker-compose.override.yml, which
+#  Docker Compose merges automatically.)
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
