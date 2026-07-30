@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 
 const FEATURES = [
-  { icon: '🧠', title: 'Eight AI engines', text: 'Claude, ChatGPT, Gemini, Groq and more — bring your own keys, switch per message.' },
+  { icon: '🧠', title: 'Seven AI engines', text: 'Claude, ChatGPT, Gemini, Groq and more — bring your own keys, switch per message.' },
   { icon: '🎙️', title: 'Real voice mode', text: 'Talk hands-free like a phone call — it listens, acts, answers out loud, then listens again.' },
   { icon: '📎', title: 'Files & vision', text: 'Attach images and documents; it sees photos, reads PDFs, and answers about them in chat.' },
   { icon: '🌐', title: 'Live internet tools', text: 'Weather anywhere, Wikipedia, and a guarded web-page reader — no extra keys.' },
@@ -17,7 +17,7 @@ const STACK = [
 
 const ROADMAP = [
   { when: 'Shipped', what: 'Multi-user accounts, encrypted per-user integrations, scheduler' },
-  { when: 'Shipped', what: '8 AI engines with bring-your-own-key and per-message switching' },
+  { when: 'Shipped', what: '7 AI engines with bring-your-own-key and per-message switching' },
   { when: 'Shipped', what: 'Voice mode, web tools, long-term memory, streaming replies' },
   { when: 'Shipped', what: 'Attachments: image vision + PDF/Word/CSV analysis in chat' },
   { when: 'Shipped', what: 'LinkedIn image posts (single & multi-photo, schedulable), GitHub, activity feed' },

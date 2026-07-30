@@ -4,13 +4,12 @@ Talk to it — by **voice or text** — and it does the work: answers anything, 
 
 Multi-user by design: anyone you share your server with creates their **own account** and connects their **own** email and LinkedIn. No third-party middleman (no Composio) — the server talks to the real APIs directly.
 
-**Pick your AI brain — 8 engines, most with free tiers.** The server owner can configure any subset, and **every user can also bring their own API key** (Settings → AI engine keys: verified on save, stored encrypted). Free keys for Gemini, Groq, GitHub Models, Cerebras, Mistral and OpenRouter mean a public server can cost the owner nothing — a server can even run with zero keys, BYOK-only.
+**Pick your AI brain — 7 engines, most with free tiers.** The server owner can configure any subset, and **every user can also bring their own API key** (Settings → AI engine keys: verified on save, stored encrypted). Free keys for Gemini, Groq, Cerebras, Mistral and OpenRouter mean a public server can cost the owner nothing — a server can even run with zero keys, BYOK-only.
 
 | Engine | Free tier? | Can take actions? | Env var (server key) |
 | --- | --- | --- | --- |
 | Groq | ✅ generous | ⚡ yes | `GROQ_API_KEY` |
 | Gemini (Google) | ✅ small | ⚡ yes | `GEMINI_API_KEY` |
-| GitHub Models | ✅ any GitHub account | ⚡ yes | `GITHUB_MODELS_KEY` |
 | Cerebras | ✅ | ⚡ yes | `CEREBRAS_API_KEY` |
 | Mistral | ✅ | ⚡ yes | `MISTRAL_API_KEY` |
 | OpenRouter | ✅ free models | 💬 chat only | `OPENROUTER_API_KEY` |
@@ -171,7 +170,7 @@ One-time setup (server owner):
 
 Each user then: Integrations → **Connect GitHub** → GitHub authorize screen → done. Try: *"List my GitHub repos,"* then *"Open an issue in owner/repo titled 'Fix login bug'."*
 
-> The GitHub integration (repos/issues) is **separate** from the GitHub Models AI provider (`GITHUB_MODELS_KEY`) — different feature, different setting.
+> (GitHub Models — the free AI engine GitHub used to offer — was retired by GitHub on 2026-07-30 and has been removed from Sahayak.)
 
 ### Connect Google Calendar
 
@@ -237,7 +236,7 @@ Before exposing Sahayak to the internet:
 | `APP_ALLOW_SIGNUPS` | no | `true` | `false` = no new accounts (first account always allowed) |
 | `APP_CHAT_RATE_LIMIT` | no | `30` | Max chat messages per user per minute |
 | `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` | for LinkedIn | — | From your LinkedIn developer app |
-| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | for GitHub | — | From your GitHub OAuth app (separate from `GITHUB_MODELS_KEY`) |
+| `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | for GitHub | — | From your GitHub OAuth app (for the repos/issues integration) |
 | `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` | for Google Calendar | — | From your Google Cloud OAuth client (Calendar API enabled) |
 | `COMPOSIO_API_KEY` / `COMPOSIO_GMAIL_AUTH_CONFIG_ID` | for one-click Gmail | — | From your Composio account (optional third-party path) |
 | `APP_FRONTEND_URL` | when deployed | `http://localhost:5173` | Browser app address (redirects + CORS) |

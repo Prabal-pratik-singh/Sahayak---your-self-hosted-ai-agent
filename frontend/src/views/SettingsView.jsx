@@ -15,7 +15,6 @@ const KEY_LINKS = {
   openai: 'platform.openai.com/api-keys (paid)',
   gemini: 'aistudio.google.com/apikey (free tier)',
   groq: 'console.groq.com/keys (free tier)',
-  github: 'github.com/settings/tokens (free with any GitHub account)',
   cerebras: 'cloud.cerebras.ai (free tier)',
   mistral: 'console.mistral.ai (free tier)',
   openrouter: 'openrouter.ai/keys (free models)',
@@ -67,17 +66,6 @@ const KEY_GUIDES = {
       'Go to API Keys → Create API Key and give it a name.',
       'Copy it immediately (shown only once). The key starts with gsk_.',
       'Paste it above and Save.',
-    ],
-  },
-  github: {
-    tier: 'Free',
-    link: 'https://github.com/settings/tokens',
-    note: 'GitHub Models uses a GitHub personal access token (PAT) as the credential — there is no separate API key. Free but rate-limited.',
-    steps: [
-      'Go to github.com/settings/tokens (Settings → Developer settings → Personal access tokens).',
-      'Generate a new token with the models:read permission.',
-      'Copy the token.',
-      'Paste it above and Save — your GitHub token is the key here.',
     ],
   },
   cerebras: {

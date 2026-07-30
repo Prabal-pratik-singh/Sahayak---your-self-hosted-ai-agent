@@ -141,8 +141,6 @@ public class UserAiKeyService {
             case "mistral" -> "Common cause: Mistral keys return 403 until you activate the FREE "
                     + "'Experiment' plan (console.mistral.ai → Billing/Plans, needs phone verification). "
                     + "Brand-new keys can also take a minute to go live.";
-            case "github" -> "Use a GitHub personal access token (github.com/settings/tokens) — "
-                    + "a classic token with no scopes is enough for GitHub Models.";
             case "gemini" -> "Create the key at aistudio.google.com/apikey (not the Google Cloud console) "
                     + "and check it wasn't restricted to specific APIs.";
             default -> "Check for typos or create a fresh one — new keys sometimes take a minute to activate.";

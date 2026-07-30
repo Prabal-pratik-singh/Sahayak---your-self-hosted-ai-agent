@@ -260,7 +260,7 @@ STACK:    React 18 + Vite | nginx | Spring Boot 3.5 + Spring AI |
 
 STYLE:    modular monolith, 3-tier, stateless REST + SSE streaming
 
-NUMBERS:  8 AI engines, ~20 tools, 7 integrations (Email/SMTP,
+NUMBERS:  7 AI engines, ~20 tools, 7 integrations (Email/SMTP,
           LinkedIn, GitHub, Google Calendar, Telegram, Discord, Slack,
           + optional Composio-Gmail)
 

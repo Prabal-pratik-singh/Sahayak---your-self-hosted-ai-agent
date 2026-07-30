@@ -49,8 +49,8 @@ public class ChatClientFactory {
         put("openai", new ProviderSpec("openai", "ChatGPT", true, true));
         put("gemini", new ProviderSpec("gemini", "Gemini", true, true));
         put("groq", new ProviderSpec("groq", "Groq", true, false));
-        // GitHub Models' default model here (gpt-4o-mini) is multimodal.
-        put("github", new ProviderSpec("github", "GitHub Models", true, true));
+        // (GitHub Models was an engine here until GitHub retired the whole
+        // service on 2026-07-30 — a reminder that free tiers are mortal.)
         put("cerebras", new ProviderSpec("cerebras", "Cerebras", true, false));
         // Conservative: mistral-small + OpenRouter's free models are treated
         // as text-only rather than risking a hard provider error mid-chat.
@@ -68,7 +68,6 @@ public class ChatClientFactory {
     private final String openaiModel;
     private final String geminiModel;
     private final String groqModel;
-    private final String githubModel;
     private final String cerebrasModel;
     private final String mistralModel;
     private final String openrouterModel;
@@ -78,7 +77,6 @@ public class ChatClientFactory {
                              @Value("${spring.ai.openai.chat.options.model:gpt-5-mini}") String openaiModel,
                              @Value("${spring.ai.google.genai.chat.options.model:gemini-2.5-flash}") String geminiModel,
                              @Value("${app.groq.model:openai/gpt-oss-120b}") String groqModel,
-                             @Value("${app.github.model:openai/gpt-4o-mini}") String githubModel,
                              @Value("${app.cerebras.model:llama-3.3-70b}") String cerebrasModel,
                              @Value("${app.mistral.model:mistral-small-latest}") String mistralModel,
                              @Value("${app.openrouter.model:meta-llama/llama-3.3-70b-instruct:free}") String openrouterModel) {
@@ -88,7 +86,6 @@ public class ChatClientFactory {
         this.openaiModel = openaiModel;
         this.geminiModel = geminiModel;
         this.groqModel = groqModel;
-        this.githubModel = githubModel;
         this.cerebrasModel = cerebrasModel;
         this.mistralModel = mistralModel;
         this.openrouterModel = openrouterModel;
@@ -121,7 +118,6 @@ public class ChatClientFactory {
             case "openai" -> openaiModel;
             case "gemini" -> geminiModel;
             case "groq" -> groqModel;
-            case "github" -> githubModel;
             case "cerebras" -> cerebrasModel;
             case "mistral" -> mistralModel;
             case "openrouter" -> openrouterModel;
@@ -214,8 +210,6 @@ public class ChatClientFactory {
                     .build();
             case "openai" -> openAiStyle(apiKey, null, null, openaiModel);
             case "groq" -> openAiStyle(apiKey, "https://api.groq.com/openai", null, groqModel);
-            // GitHub Models skips the usual /v1 prefix, hence the custom path.
-            case "github" -> openAiStyle(apiKey, "https://models.github.ai/inference", "/chat/completions", githubModel);
             case "cerebras" -> openAiStyle(apiKey, "https://api.cerebras.ai", null, cerebrasModel);
             case "mistral" -> openAiStyle(apiKey, "https://api.mistral.ai", null, mistralModel);
             case "openrouter" -> openAiStyle(apiKey, "https://openrouter.ai/api", null, openrouterModel);

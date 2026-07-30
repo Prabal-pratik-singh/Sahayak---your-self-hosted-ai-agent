@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 const SERVICES = [
   {
     icon: '💬', title: 'AI Chat', status: 'Live',
-    text: 'Streaming conversations with 8 engines — Claude, ChatGPT, Gemini, Groq, GitHub Models, Cerebras, Mistral, OpenRouter. Bring your own keys or use the server\'s; switch brains per message.',
+    text: 'Streaming conversations with 7 engines — Claude, ChatGPT, Gemini, Groq, Cerebras, Mistral, OpenRouter. Bring your own keys or use the server\'s; switch brains per message.',
   },
   {
     icon: '⚙️', title: 'Task Automation', status: 'Live',

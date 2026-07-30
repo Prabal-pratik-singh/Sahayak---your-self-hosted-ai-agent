@@ -101,11 +101,6 @@ app:
     # Small fast model for the smart router's quick lane — a SEPARATE
     # free-quota bucket, so chit-chat stops draining the big model's limits.
     light-model: ${GROQ_LIGHT_MODEL:llama-3.1-8b-instant}
-  github:
-    # https://github.com/settings/tokens — any GitHub account gets free
-    # (rate-limited) model access; the key is a GitHub token.
-    api-key: ${GITHUB_MODELS_KEY:}
-    model: ${GITHUB_MODELS_MODEL:openai/gpt-4o-mini}
   cerebras:
     # https://cloud.cerebras.ai — free tier, very fast Llama models.
     api-key: ${CEREBRAS_API_KEY:}
@@ -150,8 +145,7 @@ app:
     api-version: ${LINKEDIN_API_VERSION:}
   github-oauth:
     # Create an OAuth app at https://github.com/settings/developers to let users
-    # connect GitHub (create issues, list repos, search). This is SEPARATE from
-    # the GitHub Models AI provider above (app.github.*).
+    # connect GitHub (create issues, list repos, search).
     client-id: ${GITHUB_OAUTH_CLIENT_ID:}
     client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
   google-oauth:
