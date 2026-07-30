@@ -59,6 +59,21 @@ public class ProviderAccessService {
             java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final int SIMPLE_MAX_CHARS = 220;
 
+    // Question-shaped messages need real answers (usually via searchWeb), and
+    // small models can't be trusted to FORMAT tool calls — they leak junk like
+    // "function=searchWeb>{...}" as text. So questions always go heavy; the
+    // quick lane keeps only greetings/chit-chat, which it is actually good at.
+    private static final java.util.regex.Pattern QUESTION_SHAPED = java.util.regex.Pattern.compile(
+            "\\?|\\b(what|who|whom|whose|when|where|why|how|which|is|are|was|were|does|do|did|can"
+                    + "|could|should|would|will|tell me|kya|kaun|kab|kaha|kyu|kyon|kaise)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    // …but purely social questions are still chit-chat — keep them free.
+    private static final java.util.regex.Pattern SOCIAL_TALK = java.util.regex.Pattern.compile(
+            "\\b(how are you|how r u|how is it going|how's it going|what's up|whats up|wassup"
+                    + "|how was your|kaise ho|kya haal|sab thik)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
     private final AiModelRegistry registry;
     private final ChatClientFactory factory;
     private final UserAiKeyService userKeys;
@@ -101,7 +116,13 @@ public class ProviderAccessService {
             return false;
         }
         String text = message.strip();
-        return text.length() <= SIMPLE_MAX_CHARS && !NEEDS_MUSCLE.matcher(text).find();
+        if (text.length() > SIMPLE_MAX_CHARS || NEEDS_MUSCLE.matcher(text).find()) {
+            return false;
+        }
+        if (SOCIAL_TALK.matcher(text).find()) {
+            return true; // "how are you?" stays free
+        }
+        return !QUESTION_SHAPED.matcher(text).find();
     }
 
     public List<AccessOption> optionsFor(Long userId) {

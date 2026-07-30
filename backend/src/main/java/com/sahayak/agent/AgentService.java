@@ -137,6 +137,18 @@ public class AgentService {
         try {
             String reply = withFlakeRetry(() ->
                     prepare(resolved, user, conversationRef, message, files).call().content());
+            // Small models sometimes LEAK a malformed tool call as plain text
+            // ("function=searchWeb>{...}") instead of calling it — the API
+            // can't catch that, so we do: escalate the turn to the full engine
+            // and the user never sees the junk.
+            if (resolved.liteTools() && leakedToolCall(reply)) {
+                log.warn("Quick lane leaked a malformed tool call — escalating to the full engine");
+                var heavy = access.resolve(user.id(), null);
+                String better = withFlakeRetry(() ->
+                        prepare(heavy, user, conversationRef, message, files).call().content());
+                health.recordSuccess(heavy.healthScope());
+                return new AgentReply(note + better, brainLabel(heavy));
+            }
             health.recordSuccess(resolved.healthScope());
             return new AgentReply(note.isEmpty() ? reply : note + reply, brainLabel(resolved));
         } catch (RuntimeException e) {
@@ -179,6 +191,16 @@ public class AgentService {
     /** What the UI shows as "who answered": the quick lane gets its own name. */
     private static String brainLabel(ProviderAccessService.ResolvedProvider resolved) {
         return resolved.liteTools() ? "Quick" : resolved.label();
+    }
+
+    /** A small model's tool call that leaked into the text instead of being executed. */
+    private static boolean leakedToolCall(String reply) {
+        if (reply == null) {
+            return false;
+        }
+        return reply.contains("<function=") || reply.contains("</function>")
+                || reply.contains("<tool_call") || reply.contains("<|tool")
+                || reply.matches("(?s).*\\bfunction=\\w+>?\\s*\\{.*");
     }
 
     /** Outages another engine can cover. A bad key or a model flake is handled elsewhere. */
@@ -228,6 +250,13 @@ public class AgentService {
                                   List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
         var chosen = resolveLane(user.id(), provider, message, files);
+        // Quick lane runs BUFFERED, not streamed: a small model's leaked
+        // tool-call junk must be caught (and escalated) before the user sees
+        // a single token. Quick replies are short — nothing is lost.
+        if (chosen.liteTools()) {
+            AgentReply result = chat(user, conversationRef, message, provider, attachmentIds);
+            return new StreamReply(result.brain(), Flux.just(result.reply()));
+        }
         var resolved = routeForImages(user.id(), chosen, files);
         String note = visionNote(chosen, resolved);
         Flux<String> stream;
