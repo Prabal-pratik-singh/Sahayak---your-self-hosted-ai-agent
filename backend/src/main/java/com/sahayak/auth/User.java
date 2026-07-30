@@ -34,6 +34,9 @@ public class User {
     @Column(nullable = false, columnDefinition = "boolean not null default false")
     private boolean disabled;
 
+    /** Last authenticated request (updated at most once a minute) — powers "online now". */
+    private LocalDateTime lastSeenAt;
+
     public Long getId() {
         return id;
     }
@@ -80,5 +83,13 @@ public class User {
 
     public void setDisabled(boolean disabled) {
         this.disabled = disabled;
+    }
+
+    public LocalDateTime getLastSeenAt() {
+        return lastSeenAt;
+    }
+
+    public void setLastSeenAt(LocalDateTime lastSeenAt) {
+        this.lastSeenAt = lastSeenAt;
     }
 }

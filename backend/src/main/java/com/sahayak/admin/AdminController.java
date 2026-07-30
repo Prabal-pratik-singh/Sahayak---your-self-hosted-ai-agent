@@ -34,7 +34,8 @@ import java.util.Map;
 public class AdminController {
 
     public record AdminUserView(Long id, String name, String email, String createdAt,
-                                boolean disabled, long messagesToday, long pendingTasks) {
+                                boolean disabled, long messagesToday, long pendingTasks,
+                                String lastSeenAt) {
     }
 
     public record DisableRequest(boolean disabled) {
@@ -80,7 +81,8 @@ public class AdminController {
                         u.getCreatedAt() != null ? u.getCreatedAt().toString() : null,
                         u.isDisabled(),
                         messagesToday.getOrDefault(u.getId(), 0L),
-                        pendingTasks.getOrDefault(u.getId(), 0L)))
+                        pendingTasks.getOrDefault(u.getId(), 0L),
+                        u.getLastSeenAt() != null ? u.getLastSeenAt().toString() : null))
                 .toList();
     }
 
@@ -100,7 +102,8 @@ public class AdminController {
         }
         return new AdminUserView(user.getId(), user.getDisplayName(), user.getEmail(),
                 user.getCreatedAt() != null ? user.getCreatedAt().toString() : null,
-                user.isDisabled(), 0, 0);
+                user.isDisabled(), 0, 0,
+                user.getLastSeenAt() != null ? user.getLastSeenAt().toString() : null);
     }
 
     /** A one-time reset link the owner can hand to a locked-out user (no mailbox needed). */

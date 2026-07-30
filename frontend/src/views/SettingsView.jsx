@@ -363,6 +363,16 @@ export default function SettingsView() {
  * one-click password-reset links. Renders nothing for non-admins (the
  * overview endpoint answers 403 for them).
  */
+// "online" = an authenticated request in the last 5 minutes.
+function seenInfo(lastSeenAt) {
+  if (!lastSeenAt) return { online: false, label: 'never seen' }
+  const mins = Math.round((Date.now() - new Date(lastSeenAt).getTime()) / 60000)
+  if (mins <= 5) return { online: true, label: 'online now' }
+  if (mins < 60) return { online: false, label: `seen ${mins}m ago` }
+  if (mins < 60 * 24) return { online: false, label: `seen ${Math.round(mins / 60)}h ago` }
+  return { online: false, label: `seen ${Math.round(mins / 1440)}d ago` }
+}
+
 function AdminCard() {
   const { user, toast } = useApp()
   const [users, setUsers] = useState(null) // null = not admin / not loaded
@@ -372,11 +382,16 @@ function AdminCard() {
       .then(setUsers)
       .catch(() => setUsers(null))
 
+  // Refresh every 30s while the card is open, so "online now" stays live.
   useEffect(() => {
     load()
+    const id = setInterval(load, 30000)
+    return () => clearInterval(id)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!users) return null
+
+  const onlineCount = users.filter((u) => seenInfo(u.lastSeenAt).online).length
 
   const setDisabled = async (u, disabled) => {
     try {
@@ -404,18 +419,24 @@ function AdminCard() {
 
   return (
     <section className="card">
-      <div className="card-title">Admin — server accounts</div>
+      <div className="card-title">
+        Admin — server accounts
+        <span className="chip ok" style={{ marginLeft: 10 }}>{onlineCount} online</span>
+      </div>
       <p className="hint">
-        Only you (the server owner) see this. "Reset link" makes a one-time password link
-        (valid 1 hour) you can send to a locked-out user.
+        Only you (the server owner) see this. "Online" = active in the last 5 minutes;
+        refreshes every 30s. "Reset link" makes a one-time password link (valid 1 hour).
       </p>
-      {users.map((u) => (
+      {users.map((u) => {
+        const seen = seenInfo(u.lastSeenAt)
+        return (
         <div key={u.id} className="setting-row admin-row">
           <span>
+            <span className={`dot ${seen.online ? 'ok' : 'bad'}`} style={{ marginRight: 6 }} />
             <b>{u.name}</b> {u.disabled && <span className="chip bad">disabled</span>}
             <br />
             <small className="hint-inline">
-              {u.email} · {u.messagesToday} msg today · {u.pendingTasks} pending task{u.pendingTasks === 1 ? '' : 's'}
+              {u.email} · {seen.label} · {u.messagesToday} msg today · {u.pendingTasks} pending task{u.pendingTasks === 1 ? '' : 's'}
             </small>
           </span>
           <span className="admin-actions">
@@ -432,7 +453,8 @@ function AdminCard() {
             )}
           </span>
         </div>
-      ))}
+        )
+      })}
     </section>
   )
 }

@@ -84,7 +84,22 @@ public class AuthService {
         return tokenRepository.findByTokenHash(hash(rawToken))
                 .filter(t -> t.getExpiresAt().isAfter(LocalDateTime.now()))
                 .flatMap(t -> userRepository.findById(t.getUserId()))
-                .filter(u -> !u.isDisabled());
+                .filter(u -> !u.isDisabled())
+                .map(this::touchLastSeen);
+    }
+
+    /** Stamps activity for the admin panel's "online now" — at most one write per minute per user. */
+    private User touchLastSeen(User user) {
+        LocalDateTime now = LocalDateTime.now();
+        if (user.getLastSeenAt() == null || user.getLastSeenAt().isBefore(now.minusMinutes(1))) {
+            user.setLastSeenAt(now);
+            try {
+                userRepository.save(user);
+            } catch (Exception e) {
+                /* a failed heartbeat must never fail the request */
+            }
+        }
+        return user;
     }
 
     /**
