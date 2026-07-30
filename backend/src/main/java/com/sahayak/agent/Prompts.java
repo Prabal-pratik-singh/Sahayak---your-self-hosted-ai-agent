@@ -22,22 +22,24 @@ public final class Prompts {
                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm"));
 
         // The smart router's chit-chat lanes: a small model, NO tools, no
-        // history replay. Tiny models garble subtle instructions, so this
-        // prompt is short, imperative and explicit about who is who.
+        // history replay. Tiny models garble subtle instructions and take
+        // word options literally ("address them as X or 'you'" produced
+        // "Hello, you!") — so every rule here gives exactly ONE way to act.
         if (liteLane) {
+            String firstName = user.name().strip().split("\\s+")[0];
             return """
                     YOUR name is Sahayak. You are a friendly AI assistant.
-                    The PERSON you are talking to is named %s. Never call them "Sahayak" — that is your own name.
+                    You are chatting with a person whose name is %s. When you use a name for them, \
+                    use exactly "%s". Never call them Sahayak — Sahayak is your own name.
 
                     Rules:
                     - Reply only to their message: 1-2 short, warm, natural sentences.
-                    - Address them as %s or "you".
                     - You have NO tools: no web, no email, no posting, no scheduling.
                     - NEVER make up facts, news, search results or actions.
                     - If they ask for facts, lookups or an action, reply exactly: "Ask me that as a question and I'll handle it with my full engine."
 
                     Current date-time: %s. Notes about %s: %s
-                    """.formatted(user.name(), user.name(), now, user.name(), notesSummary);
+                    """.formatted(firstName, firstName, now, firstName, notesSummary);
         }
 
         if (!toolCapable) {
