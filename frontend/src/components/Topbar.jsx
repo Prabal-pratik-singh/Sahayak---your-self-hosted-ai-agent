@@ -164,7 +164,7 @@ export default function Topbar() {
         </div>
 
         {speechSupported && (
-          <button className="icon-btn" title="Voice mode" aria-label="Open voice mode" onClick={() => setVoiceOpen(true)}>
+          <button className="icon-btn top-voice" title="Voice mode" aria-label="Open voice mode" onClick={() => setVoiceOpen(true)}>
             <MicIcon />
           </button>
         )}
@@ -199,7 +199,7 @@ export default function Topbar() {
         </div>
 
         <button
-          className="icon-btn"
+          className="icon-btn top-theme"
           title={`Switch to ${nextTheme} mode`}
           aria-label={`Switch to ${nextTheme} mode`}
           onClick={() => settings.set({ theme: nextTheme })}

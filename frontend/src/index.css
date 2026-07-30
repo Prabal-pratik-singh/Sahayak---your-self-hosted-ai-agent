@@ -4257,6 +4257,14 @@ kbd {
 }
 
 @media (max-width: 1024px) {
+  /* the collapse block above re-set .sidebar to position:relative, which
+     put the translated-away drawer back IN FLOW — an invisible sidebar
+     still holding a 300px slot, squeezing the app into a sliver. The
+     drawer must stay fixed (out of flow) on small screens. */
+  .sidebar {
+    position: fixed;
+  }
+
   .side-collapse {
     display: none;
   }
@@ -4336,5 +4344,233 @@ kbd {
 
   * {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* =================================================================
+   Mobile overhaul — the app must feel native on a 360px phone,
+   not like a shrunken desktop. Ordered: touch first, then width.
+   ================================================================= */
+
+/* native selects render as white system widgets (the Voice-language
+   picker was white-on-white) — give every select inside a card the
+   app's own dark chrome. Topbar/composer selects have their own look. */
+.card select {
+  background: var(--glass);
+  color: var(--ink);
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+
+/* ---- touch devices: hover-revealed controls must always be visible,
+   or phones can never copy a message / delete a conversation ---- */
+@media (hover: none) {
+  .msg-copy,
+  .code-copy {
+    opacity: 0.55;
+  }
+
+  .conv-actions {
+    display: inline-flex;
+  }
+
+  /* hover-lift transforms feel broken when a tap triggers them */
+  .quick-action:hover,
+  .suggestion:hover {
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  /* ---- topbar: one thin row that never overflows ---- */
+  .topbar {
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .top-title h1 {
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .top-title p {
+    display: none;
+  }
+
+  .top-actions {
+    gap: 5px;
+  }
+
+  .topbar .icon-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .search-pill {
+    padding: 0 9px;
+    height: 34px;
+  }
+
+  .brain-switch {
+    padding: 4px 6px 4px 9px;
+    gap: 5px;
+  }
+
+  .brain-switch select {
+    max-width: 92px;
+    font-size: 12.5px;
+  }
+
+  /* popovers become full-width sheets pinned under the topbar
+     (fixed = they escape the crowded corner and never clip) */
+  .popover {
+    position: fixed;
+    top: 60px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: 70vh;
+  }
+
+  /* ---- chat ---- */
+  .chat-scroll {
+    padding: 16px 12px 12px;
+    gap: 13px;
+  }
+
+  .msg {
+    gap: 8px;
+  }
+
+  .composer {
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .composer-row {
+    gap: 7px;
+  }
+
+  .composer textarea {
+    min-height: 44px;
+    padding: 11px 13px;
+  }
+
+  /* iOS zooms the page when a focused field is under 16px — keep
+     typing fields at 16 so the layout stays put (selects excluded:
+     their native picker is fullscreen anyway) */
+  .composer textarea,
+  .dash-composer input,
+  .auth input,
+  .integ-form input,
+  .key-head input,
+  .setting-row input,
+  .palette-input input {
+    font-size: 16px;
+  }
+
+  /* markdown replies: wide code/tables scroll inside the bubble,
+     never stretch the page */
+  .md pre {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .md table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  /* ---- home command center ---- */
+  .hero-panel {
+    padding: 22px 14px 18px;
+  }
+
+  .quick-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* ---- cards & grids: one column, no 320px minmax overflow ---- */
+  .integ-grid,
+  .task-grid,
+  .site-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .key-head,
+  .admin-row {
+    flex-wrap: wrap;
+  }
+
+  .attach-chip {
+    max-width: 100%;
+  }
+
+  .toast {
+    max-width: calc(100vw - 24px);
+  }
+
+  .palette {
+    width: min(620px, calc(100vw - 24px));
+  }
+
+  /* long placeholders must not wrap into a clipped second line */
+  .composer textarea::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ---- public site ---- */
+  .site-nav {
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 12px 14px;
+  }
+
+  .site-links {
+    gap: 12px;
+    font-size: 13.5px;
+  }
+}
+
+/* phones: the topbar can't hold seven controls — drop the two with a
+   second home (voice mode lives in the sidebar + the home quick action;
+   theme lives in Settings → Appearance) so the page title can breathe */
+@media (max-width: 600px) {
+  .top-voice,
+  .top-theme {
+    display: none;
+  }
+}
+
+/* very narrow phones: shed the nice-to-haves, keep the essentials */
+@media (max-width: 420px) {
+  .search-pill {
+    display: none;
+  }
+
+  .brain-switch select {
+    max-width: 74px;
+  }
+
+  .topbar {
+    gap: 6px;
+  }
+
+  .top-actions {
+    gap: 4px;
   }
 }
