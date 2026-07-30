@@ -1882,6 +1882,20 @@ kbd {
   margin-top: 14px;
 }
 
+/* deep-link arrival flash (dashboard → Settings section) */
+.flash-highlight {
+  animation: section-flash 2.2s ease-out;
+}
+
+@keyframes section-flash {
+  0%, 35% {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
 /* which brain answered (smart-router transparency) */
 .brain-tag {
   display: block;

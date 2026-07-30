@@ -65,6 +65,8 @@ export default function App() {
   // Files picked outside the chat (e.g. the dashboard ask bar) that the chat
   // composer should stage on arrival — raw File objects, not uploads yet.
   const [prefillFiles, setPrefillFiles] = useState([])
+  // Deep-link into Settings: which section to scroll to + highlight on arrival.
+  const [settingsAnchor, setSettingsAnchor] = useState('')
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -246,6 +248,8 @@ export default function App() {
     setPrefill,
     prefillFiles,
     setPrefillFiles,
+    settingsAnchor,
+    setSettingsAnchor,
     setPaletteOpen,
     setVoiceOpen,
     sidebarOpen,

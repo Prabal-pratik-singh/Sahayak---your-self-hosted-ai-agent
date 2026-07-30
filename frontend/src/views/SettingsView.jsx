@@ -105,7 +105,7 @@ const KEY_GUIDES = {
 }
 
 /** BYOK — paste your own API key per AI engine; it unlocks that brain for you. */
-function AiKeysCard() {
+function AiKeysCard({ highlight }) {
   const { toast, refreshModels, refreshHealth } = useApp()
   const [keys, setKeys] = useState(null)
   const [inputs, setInputs] = useState({})
@@ -156,7 +156,7 @@ function AiKeysCard() {
   }
 
   return (
-    <section className="card">
+    <section id="ai-keys" className={`card ${highlight ? 'flash-highlight' : ''}`}>
       <div className="card-title">AI engine keys (bring your own)</div>
       <p className="hint">
         Paste your own API key to use an engine on your own quota — several have free tiers. Keys
@@ -246,7 +246,24 @@ function GuidePanel({ label, guide }) {
 }
 
 export default function SettingsView() {
-  const { user, logout, settings, models } = useApp()
+  const { user, logout, settings, models, settingsAnchor, setSettingsAnchor } = useApp()
+  const [highlightKeys, setHighlightKeys] = useState(false)
+
+  // Deep-link arrival (e.g. dashboard "Bring your own AI key"): scroll to the
+  // section and flash it so the eye lands in the right place.
+  useEffect(() => {
+    if (!settingsAnchor) return
+    const anchor = settingsAnchor
+    setSettingsAnchor('')
+    const t = setTimeout(() => {
+      document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (anchor === 'ai-keys') {
+        setHighlightKeys(true)
+        setTimeout(() => setHighlightKeys(false), 2200)
+      }
+    }, 120)
+    return () => clearTimeout(t)
+  }, [settingsAnchor, setSettingsAnchor])
 
   return (
     <div className="settings view-in">
@@ -313,7 +330,7 @@ export default function SettingsView() {
         </p>
       </section>
 
-      <AiKeysCard />
+      <AiKeysCard highlight={highlightKeys} />
 
       <section className="card">
         <div className="card-title">AI</div>

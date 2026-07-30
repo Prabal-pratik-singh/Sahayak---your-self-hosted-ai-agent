@@ -72,7 +72,7 @@ const PROVIDER_STATUS = {
 export default function HomeView() {
   const {
     user, tasks, conversations, providerHealth, sysInfo, latencyMs, online,
-    nav, newChat, openConversation, setVoiceOpen, setPrefill, setPrefillFiles, toast, settings,
+    nav, newChat, openConversation, setVoiceOpen, setPrefill, setPrefillFiles, setSettingsAnchor, toast, settings,
   } = useApp()
   const [connections, setConnections] = useState([])
   const [actions, setActions] = useState([])
@@ -364,6 +364,16 @@ export default function HomeView() {
 
         <section className="card">
           <div className="card-title">Quick nav</div>
+          <div
+            className="row-item"
+            onClick={() => {
+              setSettingsAnchor('ai-keys')
+              nav('settings')
+            }}
+          >
+            <span aria-hidden="true">🔑</span>
+            <span className="row-text">Bring your own AI key — free &amp; unlimited</span>
+          </div>
           <div className="row-item" onClick={() => nav('integrations')}>
             <span aria-hidden="true">🔌</span>
             <span className="row-text">Connect your apps</span>
