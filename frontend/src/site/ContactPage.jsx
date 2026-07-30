@@ -84,7 +84,7 @@ export default function ContactPage() {
             <form onSubmit={submit} noValidate>
               <label className="field">
                 Your name
-                <input value={form.name} onChange={set('name')} maxLength={60} placeholder="Prabal" required />
+                <input value={form.name} onChange={set('name')} maxLength={60} placeholder="Your name" required />
                 {errors.name && <span className="error-text">{errors.name}</span>}
               </label>
               <label className="field">

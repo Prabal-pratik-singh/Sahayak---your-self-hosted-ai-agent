@@ -102,7 +102,7 @@ export default function Login({ onLogin }) {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Prabal"
+                placeholder="Your name"
                 maxLength={60}
                 required
               />

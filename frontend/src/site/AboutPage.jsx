@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { GITHUB_URL } from './PublicLayout.jsx'
 
 const FEATURES = [
   { icon: '🧠', title: 'Seven AI engines', text: 'Claude, ChatGPT, Gemini, Groq and more — bring your own keys, switch per message.' },
@@ -99,6 +100,19 @@ export default function AboutPage() {
               <span className={`chip ${r.when === 'Shipped' ? 'ok' : ''}`}>{r.when}</span>
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="site-section">
+        <h2>Founder</h2>
+        <div className="card glassy site-vision">
+          <p>
+            Sahayak is designed, built and run by <b>Prabal Pratik Singh</b> — founder and the
+            only pair of hands on the project. It began as his own daily assistant and grew into
+            something anyone can sign up for. Read the source on{' '}
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>, or reach
+            him through the <Link to="/contact">contact page</Link>.
+          </p>
         </div>
       </section>
 

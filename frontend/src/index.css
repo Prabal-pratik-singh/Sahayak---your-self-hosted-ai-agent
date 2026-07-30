@@ -3045,6 +3045,11 @@ kbd {
   line-height: 1.7;
 }
 
+.site-vision a {
+  color: var(--accent);
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
 .site-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
