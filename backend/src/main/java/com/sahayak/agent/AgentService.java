@@ -188,9 +188,12 @@ public class AgentService {
         return access.resolve(userId, provider);
     }
 
-    /** What the UI shows as "who answered": the quick lane gets its own name. */
+    /** What the UI shows as "who answered": engine + the concrete model. */
     private static String brainLabel(ProviderAccessService.ResolvedProvider resolved) {
-        return resolved.liteTools() ? "Quick" : resolved.label();
+        String engine = resolved.liteTools() ? "Quick" : resolved.label();
+        return resolved.model() == null || resolved.model().isBlank()
+                ? engine
+                : engine + " · " + resolved.model();
     }
 
     /** A small model's tool call that leaked into the text instead of being executed. */

@@ -28,16 +28,13 @@ public class ProviderAccessService {
     /**
      * A fully resolved choice, ready to run a chat turn.
      *
+     * @param model     the concrete model name, shown to the user as "who answered"
      * @param liteTools true for the router's quick lane: a small model that
      *                  gets ONLY the web toolbelt (small models fumble large
      *                  tool sets) and a trimmed system prompt.
      */
-    public record ResolvedProvider(String id, String label, ChatClient client, String healthScope,
+    public record ResolvedProvider(String id, String label, String model, ChatClient client, String healthScope,
                                    boolean toolCapable, boolean visionCapable, boolean liteTools) {
-        public ResolvedProvider(String id, String label, ChatClient client, String healthScope,
-                                boolean toolCapable, boolean visionCapable) {
-            this(id, label, client, healthScope, toolCapable, visionCapable, false);
-        }
     }
 
     /** Pseudo-provider id the client sends to ask for smart routing. */
@@ -106,7 +103,8 @@ public class ProviderAccessService {
             }
             // id "quick" is router-internal: it never appears in optionsFor,
             // so failoverFor() naturally escalates to the full engines.
-            return new ResolvedProvider("quick", "Quick", lightClient, "groq:light", true, false, true);
+            return new ResolvedProvider("quick", "Quick", lightModel, lightClient, "groq:light",
+                    true, false, true);
         }
         return resolve(userId, null);
     }
@@ -160,13 +158,13 @@ public class ProviderAccessService {
         }
         Optional<ChatClient> own = userKeys.clientFor(userId, id);
         if (own.isPresent()) {
-            return new ResolvedProvider(id, factory.labelOf(id), own.get(), id + ":u" + userId,
-                    factory.toolCapable(id), factory.visionCapable(id));
+            return new ResolvedProvider(id, factory.labelOf(id), factory.modelOf(id), own.get(),
+                    id + ":u" + userId, factory.toolCapable(id), factory.visionCapable(id), false);
         }
         ChatClient server = registry.clientOf(id);
         if (server != null) {
-            return new ResolvedProvider(id, factory.labelOf(id), server, id,
-                    factory.toolCapable(id), factory.visionCapable(id));
+            return new ResolvedProvider(id, factory.labelOf(id), factory.modelOf(id), server, id,
+                    factory.toolCapable(id), factory.visionCapable(id), false);
         }
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 factory.labelOf(id) + " is not available to you — this server has no key for it. "
