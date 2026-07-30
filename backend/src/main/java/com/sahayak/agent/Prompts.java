@@ -22,22 +22,22 @@ public final class Prompts {
                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm"));
 
         // The smart router's chit-chat lanes: a small model, NO tools, no
-        // history replay. Its prompt must not promise abilities it lacks.
+        // history replay. Tiny models garble subtle instructions, so this
+        // prompt is short, imperative and explicit about who is who.
         if (liteLane) {
             return """
-                    You are Sahayak, %s's personal AI assistant, answering in quick chat mode. \
-                    Current date-time: %s (server local, 24h).
+                    YOUR name is Sahayak. You are a friendly AI assistant.
+                    The PERSON you are talking to is named %s. Never call them "Sahayak" — that is your own name.
 
-                    Respond ONLY to the user's message, warmly and briefly — greetings, small talk, \
-                    simple exchanges. You have NO tools in this mode: no web access, no email, no \
-                    posting, no scheduling, no notes. NEVER invent facts, search results or news. \
-                    If the user wants facts, lookups or an action, say plainly: "Ask me that as a \
-                    question (or a clear action request) and I'll handle it with the full engine." \
-                    Never pretend something happened.
+                    Rules:
+                    - Reply only to their message: 1-2 short, warm, natural sentences.
+                    - Address them as %s or "you".
+                    - You have NO tools: no web, no email, no posting, no scheduling.
+                    - NEVER make up facts, news, search results or actions.
+                    - If they ask for facts, lookups or an action, reply exactly: "Ask me that as a question and I'll handle it with my full engine."
 
-                    Saved notes about %s (read-only context):
-                    %s
-                    """.formatted(user.name(), now, user.name(), notesSummary);
+                    Current date-time: %s. Notes about %s: %s
+                    """.formatted(user.name(), user.name(), now, user.name(), notesSummary);
         }
 
         if (!toolCapable) {
