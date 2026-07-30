@@ -63,6 +63,7 @@ public class ChatClientFactory {
     public static final List<String> KNOWN_IDS = List.copyOf(SPECS.keySet());
 
     private final MessageChatMemoryAdvisor memoryAdvisor;
+    private final MessageChatMemoryAdvisor liteMemoryAdvisor;
     private final String anthropicModel;
     private final String openaiModel;
     private final String geminiModel;
@@ -82,6 +83,7 @@ public class ChatClientFactory {
                              @Value("${app.mistral.model:mistral-small-latest}") String mistralModel,
                              @Value("${app.openrouter.model:meta-llama/llama-3.3-70b-instruct:free}") String openrouterModel) {
         this.memoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
+        this.liteMemoryAdvisor = MessageChatMemoryAdvisor.builder(new LiteWindow(chatMemory)).build();
         this.anthropicModel = anthropicModel;
         this.openaiModel = openaiModel;
         this.geminiModel = geminiModel;
@@ -150,18 +152,53 @@ public class ChatClientFactory {
             default -> throw new IllegalArgumentException(
                     "createWithModel does not support provider '" + providerId + "' yet.");
         };
-        return ChatClient.builder(model).defaultAdvisors(memoryAdvisor).build();
+        return ChatClient.builder(model).defaultAdvisors(liteMemoryAdvisor).build();
     }
 
     /**
      * A client for ANY OpenAI-protocol endpoint by base URL — used for the
      * local Ollama brain (http://ollama:11434/v1), which needs no real key.
-     * Shares the same conversation memory as every other engine.
+     * Writes to the same conversation memory as every other engine, but READS
+     * through the lite window below.
      */
     public ChatClient createOpenAiCompatible(String baseUrl, String modelName) {
         return ChatClient.builder(openAiStyle("local-no-key", baseUrl, null, modelName))
-                .defaultAdvisors(memoryAdvisor)
+                .defaultAdvisors(liteMemoryAdvisor)
                 .build();
+    }
+
+    /**
+     * Write-through, no-replay memory for the small chit-chat models
+     * (local/quick lanes). 3B-class models have overwhelming recency bias:
+     * ANY strong topic in replayed history hijacks them — "hi" after a web
+     * search got answered with search-result ramblings, even with a trimmed
+     * window. So the lite lanes answer each casual message fresh. Their
+     * turns are still WRITTEN to the shared memory, so the full engines keep
+     * complete conversation history — and anything that actually needs
+     * context is question-shaped and routes to the full engines anyway.
+     */
+    private static final class LiteWindow implements ChatMemory {
+
+        private final ChatMemory delegate;
+
+        private LiteWindow(ChatMemory delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void add(String conversationId, java.util.List<org.springframework.ai.chat.messages.Message> messages) {
+            delegate.add(conversationId, messages);
+        }
+
+        @Override
+        public java.util.List<org.springframework.ai.chat.messages.Message> get(String conversationId) {
+            return java.util.List.of();
+        }
+
+        @Override
+        public void clear(String conversationId) {
+            delegate.clear(conversationId);
+        }
     }
 
     private ChatModel buildModel(String providerId, String apiKey) {

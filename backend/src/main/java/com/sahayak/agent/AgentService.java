@@ -197,8 +197,12 @@ public class AgentService {
 
     /** A small model's tool call that leaked into the text instead of being executed. */
     private static boolean leakedToolCall(String reply) {
-        if (reply == null) {
-            return false;
+        if (reply == null || reply.strip().isEmpty()) {
+            return true; // nothing usable came back — let a real engine answer
+        }
+        // Degenerate fragments like "{}" or "[]": junk with no actual words.
+        if (!reply.matches("(?s).*\\p{L}.*")) {
+            return true;
         }
         return reply.contains("<function=") || reply.contains("</function>")
                 || reply.contains("<tool_call") || reply.contains("<|tool")
@@ -388,10 +392,12 @@ public class AgentService {
             return spec;
         }
 
-        // The router's quick lane: a small model that fumbles big tool sets,
-        // so it gets ONLY the web toolbelt (weather, wiki, search, fetch).
+        // The router's chit-chat lanes get NO tools at all: small models emit
+        // malformed tool junk even unprompted ("hi" → "{}"), and every message
+        // that could need a tool (questions, facts, actions) routes to the
+        // full engines anyway.
         if (resolved.liteTools()) {
-            return spec.tools(webTools);
+            return spec;
         }
 
         List<Object> tools = new ArrayList<>();

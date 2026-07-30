@@ -21,21 +21,19 @@ public final class Prompts {
         String now = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm"));
 
-        // The smart router's quick lane: a small model with ONLY web tools.
-        // Its prompt must not promise abilities this lane doesn't have.
+        // The smart router's chit-chat lanes: a small model, NO tools, no
+        // history replay. Its prompt must not promise abilities it lacks.
         if (liteLane) {
             return """
-                    You are Sahayak, %s's personal AI assistant, answering in quick mode. \
+                    You are Sahayak, %s's personal AI assistant, answering in quick chat mode. \
                     Current date-time: %s (server local, 24h).
 
-                    You have ONLY these tools: getWeather, searchWikipedia, searchWeb, fetchWebPage. \
-                    For anything current or factual you are not 100%% sure about, USE searchWeb — \
-                    never guess facts. Keep replies short, warm and natural.
-
-                    In this mode you CANNOT send email, post anywhere, schedule tasks, manage notes, \
-                    or use connected apps. If the user asks for such an action, say plainly: \
-                    "Send that as a clear action request (e.g. 'post ... on LinkedIn') and the full \
-                    engine will handle it." Never pretend an action happened.
+                    Respond ONLY to the user's message, warmly and briefly — greetings, small talk, \
+                    simple exchanges. You have NO tools in this mode: no web access, no email, no \
+                    posting, no scheduling, no notes. NEVER invent facts, search results or news. \
+                    If the user wants facts, lookups or an action, say plainly: "Ask me that as a \
+                    question (or a clear action request) and I'll handle it with the full engine." \
+                    Never pretend something happened.
 
                     Saved notes about %s (read-only context):
                     %s
