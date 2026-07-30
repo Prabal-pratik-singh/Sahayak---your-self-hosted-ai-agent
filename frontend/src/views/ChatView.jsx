@@ -277,6 +277,7 @@ export default function ChatView() {
     let brain = null
     try {
       let streamedError = null
+      let finished = false
       await streamChat(body, {
         onToken: (t) => {
           spoken += t
@@ -285,8 +286,13 @@ export default function ChatView() {
         onMeta: (m) => {
           brain = m?.brain || null
         },
+        onDone: () => {
+          finished = true
+        },
         onError: (msg) => {
-          streamedError = msg
+          // The reply completed — a "network error" reported while the
+          // connection closes afterwards is browser noise, not a failure.
+          if (!finished) streamedError = msg
         },
       })
       if (streamedError && !spoken) {
