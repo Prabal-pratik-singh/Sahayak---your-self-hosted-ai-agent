@@ -63,7 +63,10 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(Stream.of(frontendUrl, "http://localhost:5173", "http://127.0.0.1:5173")
                 .distinct().toList());
-        config.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        // PUT was missing, silently 403-ing the ONLY PUT in the app (saving a
+        // BYOK key) when the browser's Origin makes the request look
+        // cross-origin behind the nginx proxy.
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
