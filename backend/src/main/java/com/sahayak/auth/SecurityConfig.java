@@ -61,7 +61,12 @@ public class SecurityConfig {
 
     private CorsConfigurationSource corsSource(String frontendUrl) {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(Stream.of(frontendUrl, "http://localhost:5173", "http://127.0.0.1:5173")
+        // Browsers use whichever hostname the user typed — allow BOTH the bare
+        // domain and its www twin, or every POST from the other one 403s.
+        String twin = frontendUrl.contains("://www.")
+                ? frontendUrl.replaceFirst("://www\\.", "://")
+                : frontendUrl.replaceFirst("://", "://www.");
+        config.setAllowedOrigins(Stream.of(frontendUrl, twin, "http://localhost:5173", "http://127.0.0.1:5173")
                 .distinct().toList());
         // PUT was missing, silently 403-ing the ONLY PUT in the app (saving a
         // BYOK key) when the browser's Origin makes the request look
