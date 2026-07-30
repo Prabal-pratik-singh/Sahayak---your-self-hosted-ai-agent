@@ -94,12 +94,12 @@ const KEY_GUIDES = {
   mistral: {
     tier: 'Free tier',
     link: 'https://console.mistral.ai/api-keys',
-    note: "Free 'Experiment' tier, no credit card but phone verification required. On the free tier your data may be used for training unless you opt out in Settings → Privacy.",
+    note: "Free 'Experiment' tier, no credit card but phone verification required. IMPORTANT: the key gives 403 errors until the Experiment plan is ACTIVATED in Billing/Plans. On the free tier your data may be used for training unless you opt out in Settings → Privacy.",
     steps: [
       'Sign up at console.mistral.ai and verify your phone number.',
+      "Open Billing / Plans and ACTIVATE the free 'Experiment' plan — keys don't work without this step.",
       'Go to API Keys → Create new key, name it, and set an expiry.',
-      'Copy it immediately (shown only once).',
-      'Paste it above and Save.',
+      'Copy it immediately (shown only once), wait ~1 minute, then paste it above and Save.',
     ],
   },
 }

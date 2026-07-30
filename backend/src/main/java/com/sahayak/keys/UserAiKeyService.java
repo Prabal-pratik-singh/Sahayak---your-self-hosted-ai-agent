@@ -108,7 +108,7 @@ public class UserAiKeyService {
         }
         if (category == AiErrorCategory.INVALID_KEY) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    label + " rejected that key — check for typos or create a fresh one.");
+                    label + " rejected that key. " + invalidKeyHint(providerId));
         }
         if (category != null) {
             warning = switch (category) {
@@ -130,6 +130,23 @@ public class UserAiKeyService {
     public void delete(Long userId, String providerId) {
         requireKnown(providerId);
         repository.findByUserIdAndProvider(userId, providerId).ifPresent(repository::delete);
+    }
+
+    /**
+     * The honest reason a "rejected" key usually isn't a typo — some
+     * providers gate fresh keys behind an extra activation step.
+     */
+    private static String invalidKeyHint(String providerId) {
+        return switch (providerId) {
+            case "mistral" -> "Common cause: Mistral keys return 403 until you activate the FREE "
+                    + "'Experiment' plan (console.mistral.ai → Billing/Plans, needs phone verification). "
+                    + "Brand-new keys can also take a minute to go live.";
+            case "github" -> "Use a GitHub personal access token (github.com/settings/tokens) — "
+                    + "a classic token with no scopes is enough for GitHub Models.";
+            case "gemini" -> "Create the key at aistudio.google.com/apikey (not the Google Cloud console) "
+                    + "and check it wasn't restricted to specific APIs.";
+            default -> "Check for typos or create a fresh one — new keys sometimes take a minute to activate.";
+        };
     }
 
     private void requireKnown(String providerId) {
