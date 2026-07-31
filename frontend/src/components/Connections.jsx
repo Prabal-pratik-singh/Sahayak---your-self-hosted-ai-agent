@@ -119,7 +119,7 @@ export default function Connections({ open, notice, onClose }) {
             <p className="hint">
               Works with any mail provider. For Gmail: keep the values below, turn on 2-step
               verification in your Google account, create an <b>App Password</b>, and paste it
-              as the password. Details in the README.
+              as the password. The Integrations page has a step-by-step walkthrough.
             </p>
             <div className="form-row">
               <label className="field grow">

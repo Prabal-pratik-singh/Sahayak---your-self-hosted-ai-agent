@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 
-export const GITHUB_URL = 'https://github.com/Prabal-pratik-singh/Sahayak---your-self-hosted-ai-agent'
+// The public user guide. The application's own source repository is private,
+// so linking it here would 404 for every visitor.
+export const GITHUB_URL = 'https://github.com/Prabal-pratik-singh/sahayak'
 // TODO(Prabal): replace with your personal LinkedIn profile URL
 export const LINKEDIN_URL = 'https://www.linkedin.com/in/'
 

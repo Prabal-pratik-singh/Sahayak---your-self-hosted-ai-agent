@@ -118,7 +118,7 @@ export default function ContactPage() {
             <div className="card-title">Elsewhere</div>
             <a className="row-item" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
               <span className="tool-icon" aria-hidden="true">🐙</span>
-              <span className="row-text">GitHub — source code &amp; issues</span>
+              <span className="row-text">GitHub — user guide &amp; docs</span>
             </a>
             <a className="row-item" href={LINKEDIN_URL} target="_blank" rel="noopener noreferrer">
               <span className="tool-icon" aria-hidden="true">💼</span>
@@ -126,10 +126,11 @@ export default function ContactPage() {
             </a>
           </div>
           <div className="card">
-            <div className="card-title">Self-hosting?</div>
+            <div className="card-title">Need help using it?</div>
             <p className="empty-line">
-              The README covers setup end to end. Found a bug? A GitHub issue with steps to
-              reproduce is the fastest route to a fix.
+              The <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">user guide</a> covers
+              setup, AI keys and every integration. Found a bug? Describe it here with the steps to
+              reproduce — that's the fastest route to a fix.
             </p>
           </div>
         </div>

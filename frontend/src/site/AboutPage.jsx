@@ -53,7 +53,7 @@ export default function AboutPage() {
             Cloud assistants know everything about you and belong to someone else. Sahayak flips
             that: one person (or a small circle) runs it themselves, brings their own AI keys,
             connects their own apps, and keeps every conversation, note and credential in their
-            own database. No middlemen, no data brokers — a Jarvis you can read the source of.
+            own database. No middlemen, no data brokers — a Jarvis that answers to you.
           </p>
         </div>
       </section>
@@ -77,7 +77,7 @@ export default function AboutPage() {
           <li><b>Ownership</b> — your API keys, your database, your rules. Turn signups off and it's a private butler.</li>
           <li><b>Honesty</b> — it never fakes success: every action reports what really happened, and unsupported platforms say so openly.</li>
           <li><b>One place</b> — chat, voice, reminders, messaging and posting live in a single calm interface.</li>
-          <li><b>Hackable</b> — adding a new integration is three small classes; the README shows how.</li>
+          <li><b>Actively built</b> — one maker, shipping fixes and new integrations continuously; requests from users genuinely shape what comes next.</li>
         </ul>
       </section>
 
@@ -109,9 +109,9 @@ export default function AboutPage() {
           <p>
             Sahayak is designed, built and run by <b>Prabal Pratik Singh</b> — founder and the
             only pair of hands on the project. It began as his own daily assistant and grew into
-            something anyone can sign up for. Read the source on{' '}
-            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>, or reach
-            him through the <Link to="/contact">contact page</Link>.
+            something anyone can sign up for. The full{' '}
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">user guide is on GitHub</a>,
+            and you can reach him through the <Link to="/contact">contact page</Link>.
           </p>
         </div>
       </section>

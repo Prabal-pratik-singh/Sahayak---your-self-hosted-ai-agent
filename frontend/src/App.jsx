@@ -1,6 +1,8 @@
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { api, tokenStore } from './api.js'
 import { useSettings } from './hooks/useSettings.js'
+import { usePullToRefresh } from './hooks/usePullToRefresh.js'
+import { RestartIcon } from './components/Icons.jsx'
 import Login from './components/Login.jsx'
 import Sidebar from './components/Sidebar.jsx'
 import Topbar from './components/Topbar.jsx'
@@ -156,6 +158,14 @@ export default function App() {
     await Promise.all([refreshConversations(), refreshTasks(), refreshHealth(), refreshModels()])
   }, [refreshConversations, refreshTasks, refreshHealth, refreshModels])
 
+  // swipe down from the top of any list to refresh (phones)
+  const {
+    containerRef: pullRef,
+    pull,
+    refreshing: pullRefreshing,
+    ready: pullReady,
+  } = usePullToRefresh(refreshAll)
+
   useEffect(() => {
     if (!user) return
     refreshConversations()
@@ -271,8 +281,15 @@ export default function App() {
       <div className="app">
         <Sidebar />
         {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
-        <div className="main">
+        <div className="main" ref={pullRef}>
           <Topbar />
+          <div
+            className={`pull-hint ${pullRefreshing ? 'spinning' : ''} ${pullReady ? 'ready' : ''} ${pull > 0 && !pullRefreshing ? 'dragging' : ''}`}
+            style={{ transform: `translateY(${pullRefreshing ? 34 : pull}px)`, opacity: pullRefreshing ? 1 : pull / 70 }}
+            aria-hidden="true"
+          >
+            <RestartIcon />
+          </div>
           <div className="content" key={view}>
             <Suspense fallback={<Loader />}>
               <ViewComponent />

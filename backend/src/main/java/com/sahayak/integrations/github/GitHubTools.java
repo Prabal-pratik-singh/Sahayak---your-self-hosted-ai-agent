@@ -94,6 +94,38 @@ public class GitHubTools {
         }
     }
 
+    @Tool(description = """
+            Count the user's commits across ALL their GitHub repositories at once. \
+            Use this for "how many commits do I have on GitHub?" — do NOT count repo \
+            by repo yourself. Report the total AND the note about what is counted.""")
+    public String countAllMyGitHubCommits(
+            @ToolParam(description = "true = only commits authored by the connected user; false = every commit in their repos") boolean onlyMine) {
+        try {
+            String author = onlyMine ? gitHubService.account(token).login() : null;
+            var perRepo = gitHubService.countCommitsEverywhere(token, author);
+            int total = perRepo.stream().mapToInt(GitHubService.RepoCommits::commits).sum();
+
+            StringBuilder sb = new StringBuilder();
+            sb.append(onlyMine ? "Commits authored by " + author : "All commits")
+                    .append(" across ").append(perRepo.size()).append(" repositories: ")
+                    .append(total).append(" total.\n");
+            perRepo.stream()
+                    .sorted((a, b) -> Integer.compare(b.commits(), a.commits()))
+                    .forEach(r -> sb.append("- ").append(r.repo()).append(": ").append(r.commits()).append('\n'));
+            // GitHub's own profile number is not this number; say so rather than
+            // let the user think one of them is broken.
+            sb.append("\nNote to tell the user: this counts commits on each repository's MAIN branch. ")
+                    .append("Commits on other branches are not included, and the \"contributions\" figure on a ")
+                    .append("GitHub profile is a different measure — it also counts issues, pull requests and ")
+                    .append("reviews, so it is normally higher.");
+            return sb.toString();
+        } catch (RestClientResponseException e) {
+            return "ERROR: GitHub refused (" + e.getStatusCode() + "): " + shorten(e.getResponseBodyAsString());
+        } catch (Exception e) {
+            return "ERROR: could not count commits: " + e.getMessage();
+        }
+    }
+
     @Tool(description = "List the most recent commits in one of the user's GitHub repositories (message, author, date).")
     public String listGitHubCommits(
             @ToolParam(description = "Repository as 'owner/name'") String repo,

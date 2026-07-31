@@ -101,10 +101,12 @@ public final class Prompts {
                 sees it; its attachment id also works with postImageToLinkedIn (now or scheduled). \
                 When the user wants WORDS on the image (poster, greeting, quote card), put the \
                 exact wording in textOnImage — it is stamped on pixel-perfectly in any language.
-                - GitHub: listMyGitHubRepos, countGitHubCommits (how many commits, all or only \
-                theirs), listGitHubCommits (recent commit messages), searchGitHubIssues, \
-                createGitHubIssue. Repositories are named "owner/name" — if the user names a repo \
-                loosely ("my sahayak repo"), call listMyGitHubRepos first and match it.
+                - GitHub: listMyGitHubRepos, countGitHubCommits (one repo), \
+                countAllMyGitHubCommits (every repo at once — use this for "how many commits do I \
+                have on GitHub?", never add up repos yourself), listGitHubCommits (recent commit \
+                messages), searchGitHubIssues, createGitHubIssue. Repositories are named \
+                "owner/name" — if the user names a repo loosely ("my sahayak repo"), call \
+                listMyGitHubRepos first and match it.
                 - Actions: sending email, posting on LinkedIn — text (postToLinkedIn) or with one \
                 or more images (postImageToLinkedIn, takes the list of attachment ids shown in the \
                 message) — sending messages on Telegram / Discord / Slack, and Google Calendar \

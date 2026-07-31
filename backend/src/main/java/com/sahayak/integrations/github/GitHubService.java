@@ -132,14 +132,40 @@ public class GitHubService {
         return resp != null ? resp.htmlUrl() : "(created)";
     }
 
-    /** The user's most recently updated repositories. */
+    /**
+     * The user's repositories, newest activity first. per_page was 10, which
+     * silently hid every repo past the tenth — fine for a "list my repos"
+     * answer, wrong for anything that sums across all of them.
+     */
     public Repo[] listRepos(String token) {
         Repo[] repos = http.get()
-                .uri(API + "/user/repos?sort=updated&per_page=10&affiliation=owner,collaborator,organization_member")
+                .uri(API + "/user/repos?sort=updated&per_page=100&affiliation=owner,collaborator,organization_member")
                 .headers(h -> auth(h, token))
                 .retrieve()
                 .body(Repo[].class);
         return repos != null ? repos : new Repo[0];
+    }
+
+    public record RepoCommits(String repo, int commits) {
+    }
+
+    /**
+     * Commits across every repository the user has, counted server-side in one
+     * tool call. The model used to do this by calling countCommits once per
+     * repo, which was slow, burned its own quota, and quietly stopped at
+     * whatever subset of repos it had been shown.
+     */
+    public java.util.List<RepoCommits> countCommitsEverywhere(String token, String authorLogin) {
+        java.util.List<RepoCommits> out = new java.util.ArrayList<>();
+        for (Repo repo : listRepos(token)) {
+            try {
+                out.add(new RepoCommits(repo.fullName(), countCommits(token, repo.fullName(), authorLogin)));
+            } catch (Exception e) {
+                // an empty or unreadable repo must not sink the whole total
+                out.add(new RepoCommits(repo.fullName(), 0));
+            }
+        }
+        return out;
     }
 
     /** Free-text issue/PR search across GitHub, scoped by the query the model builds. */
