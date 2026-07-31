@@ -75,6 +75,38 @@ public class GitHubTools {
         }
     }
 
+    @Tool(description = """
+            Count the commits in one of the user's GitHub repositories — either all \
+            commits or only the connected user's own. Use for "how many commits do I \
+            have?". If the repository wasn't named, call listMyGitHubRepos first and \
+            pick the obvious one or ask.""")
+    public String countGitHubCommits(
+            @ToolParam(description = "Repository as 'owner/name'") String repo,
+            @ToolParam(description = "true = only the connected user's commits; false = all commits") boolean onlyMine) {
+        try {
+            String author = onlyMine ? gitHubService.account(token).login() : null;
+            int count = gitHubService.countCommits(token, repo.trim(), author);
+            return (onlyMine ? "Commits by " + author : "Total commits") + " in " + repo.trim() + ": " + count;
+        } catch (RestClientResponseException e) {
+            return "ERROR: GitHub refused (" + e.getStatusCode() + "): " + shorten(e.getResponseBodyAsString());
+        } catch (Exception e) {
+            return "ERROR: could not count commits: " + e.getMessage();
+        }
+    }
+
+    @Tool(description = "List the most recent commits in one of the user's GitHub repositories (message, author, date).")
+    public String listGitHubCommits(
+            @ToolParam(description = "Repository as 'owner/name'") String repo,
+            @ToolParam(description = "How many commits to show, 1-20 (default 10)") Integer limit) {
+        try {
+            return gitHubService.listCommits(token, repo.trim(), limit == null ? 10 : limit);
+        } catch (RestClientResponseException e) {
+            return "ERROR: GitHub refused (" + e.getStatusCode() + "): " + shorten(e.getResponseBodyAsString());
+        } catch (Exception e) {
+            return "ERROR: could not list commits: " + e.getMessage();
+        }
+    }
+
     private static String shorten(String body) {
         if (body == null) {
             return "";

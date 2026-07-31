@@ -45,7 +45,7 @@ public class ProviderAccessService {
     // route heavy: a wasted big-model call beats a dumb answer.
     private static final java.util.regex.Pattern NEEDS_MUSCLE = java.util.regex.Pattern.compile(
             "\\b(post|schedule|remind|reminder|email|mail|send|calendar|event|meeting|invite"
-                    + "|issue|repo|github|linkedin|telegram|slack|discord|gmail"
+                    + "|issue|repo|github|commit|commits|branch|linkedin|telegram|slack|discord|gmail"
                     + "|generate|image|picture|photo|poster|logo"
                     + "|note|remember|forget|task|cancel|upload|publish|tweet|draft"
                     + "|code|coding|bug|debug|error|function|script|program|java|python|javascript|sql|api"

@@ -57,6 +57,16 @@ public class GitHubService {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record CommitEntry(String sha, Commit commit) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Commit(String message, Author author) {
+            @JsonIgnoreProperties(ignoreUnknown = true)
+            private record Author(String name, String date) {
+            }
+        }
+    }
+
     private final RestClient http;
     private final String clientId;
     private final String clientSecret;
@@ -145,6 +155,53 @@ public class GitHubService {
         StringBuilder sb = new StringBuilder();
         for (SearchResponse.Item it : resp.items()) {
             sb.append("- ").append(it.title()).append(" (").append(it.htmlUrl()).append(")\n");
+        }
+        return sb.toString().trim();
+    }
+
+    /**
+     * Total commits in a repo (optionally by one author) without downloading
+     * them all: ask for one commit per page and read the last page number from
+     * GitHub's Link header — the page count IS the commit count.
+     */
+    public int countCommits(String token, String repo, String authorLogin) {
+        String uri = API + "/repos/" + repo + "/commits?per_page=1"
+                + (authorLogin != null && !authorLogin.isBlank() ? "&author=" + encode(authorLogin) : "");
+        var entity = http.get().uri(uri).headers(h -> auth(h, token)).retrieve().toEntity(CommitEntry[].class);
+        String link = entity.getHeaders().getFirst(HttpHeaders.LINK);
+        if (link != null) {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("[?&]page=(\\d+)>; rel=\"last\"").matcher(link);
+            if (m.find()) {
+                return Integer.parseInt(m.group(1));
+            }
+        }
+        // no Link header = everything fit on one page (0 or 1 commit)
+        CommitEntry[] body = entity.getBody();
+        return body == null ? 0 : body.length;
+    }
+
+    /** The newest commits of a repo: short sha, first message line, author, date. */
+    public String listCommits(String token, String repo, int limit) {
+        CommitEntry[] commits = http.get()
+                .uri(API + "/repos/" + repo + "/commits?per_page=" + Math.max(1, Math.min(limit, 20)))
+                .headers(h -> auth(h, token))
+                .retrieve()
+                .body(CommitEntry[].class);
+        if (commits == null || commits.length == 0) {
+            return "No commits found in " + repo + ".";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (CommitEntry c : commits) {
+            String message = c.commit() != null && c.commit().message() != null
+                    ? c.commit().message().lines().findFirst().orElse("") : "";
+            String author = c.commit() != null && c.commit().author() != null
+                    ? c.commit().author().name() : "?";
+            String date = c.commit() != null && c.commit().author() != null
+                    ? c.commit().author().date() : "";
+            sb.append("- ").append(c.sha(), 0, Math.min(7, c.sha().length()))
+                    .append(' ').append(message)
+                    .append(" (").append(author).append(", ").append(date).append(")\n");
         }
         return sb.toString().trim();
     }
