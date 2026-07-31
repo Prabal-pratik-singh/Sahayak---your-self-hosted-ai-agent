@@ -116,13 +116,17 @@ const KEY_GUIDES = {
 function AiKeysCard({ highlight }) {
   const { toast, refreshModels, refreshHealth } = useApp()
   const [keys, setKeys] = useState(null)
+  const [usage, setUsage] = useState(null)
   const [inputs, setInputs] = useState({})
   const [busyProvider, setBusyProvider] = useState('')
   const [openGuide, setOpenGuide] = useState({}) // provider → expanded?
 
   const toggleGuide = (provider) => setOpenGuide((s) => ({ ...s, [provider]: !s[provider] }))
 
-  const load = () => api('/keys').then(setKeys).catch((e) => toast(e.message, 'error'))
+  const load = () => {
+    api('/keys').then(setKeys).catch((e) => toast(e.message, 'error'))
+    api('/usage').then(setUsage).catch(() => {}) // just hides the allowance line
+  }
   useEffect(() => {
     load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,6 +194,31 @@ function AiKeysCard({ highlight }) {
         engine can actually DO things for you (reminders, weather, email, posting);
         <b> “chat only”</b> means it can talk but not act.
       </p>
+      {/* Once someone has their own key the nagging stops — but if the shared
+          allowance is spent, say so, since an engine they have no key for can
+          still hit the wall. */}
+      {usage?.limited && !(usage.hasOwnKey && usage.remaining > 0) && (
+        <p className={`allowance ${usage.remaining === 0 ? 'spent' : ''}`}>
+          {usage.remaining === 0 ? (
+            usage.hasOwnKey ? (
+              <>
+                <b>Today's {usage.cap} shared messages are used up</b> — but your own key is
+                unaffected, so engines you have a key for keep working normally.
+              </>
+            ) : (
+              <>
+                <b>Today's {usage.cap} shared messages are used up</b> — they reset at midnight. Add a
+                key below and you're unlimited straight away.
+              </>
+            )
+          ) : (
+            <>
+              <b>{usage.remaining} of {usage.cap}</b> shared messages left today. Messages on your own
+              key don't count towards this — and chatter answered by Sahayak's own local brain is free.
+            </>
+          )}
+        </p>
+      )}
       {!keys && <p className="empty-line">Loading…</p>}
       {keys?.map((k) => (
         <div className="key-row" key={k.provider}>

@@ -72,6 +72,9 @@ services:
       COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
       COMPOSIO_GMAIL_AUTH_CONFIG_ID: ${COMPOSIO_GMAIL_AUTH_CONFIG_ID:-}
       APP_ADMIN_EMAIL: ${APP_ADMIN_EMAIL:-}
+      # Daily messages each user may spend on the server's SHARED keys. Their
+      # own key is unlimited; 0 turns the allowance off entirely.
+      APP_DAILY_MESSAGE_CAP: ${APP_DAILY_MESSAGE_CAP:-40}
       APP_MAIL_HOST: ${APP_MAIL_HOST:-}
       APP_MAIL_PORT: ${APP_MAIL_PORT:-587}
       APP_MAIL_USERNAME: ${APP_MAIL_USERNAME:-}

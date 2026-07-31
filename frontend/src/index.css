@@ -4358,6 +4358,22 @@ kbd {
    not like a shrunken desktop. Ordered: touch first, then width.
    ================================================================= */
 
+/* ---- daily shared-pool allowance ---- */
+.allowance {
+  margin: 0 0 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--stroke-strong);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--glass);
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.allowance.spent {
+  border-left-color: var(--danger);
+}
+
 /* ---- a key pasted into the wrong provider's box ---- */
 .key-mismatch {
   margin: 8px 0 0;

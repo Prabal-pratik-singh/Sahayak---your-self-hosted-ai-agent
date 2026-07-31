@@ -80,8 +80,10 @@ public class AgentService {
     private final AttachmentService attachmentService;
     private final DocumentTextService documentTextService;
     private final ImageGenerationService imageGenerationService;
+    private final com.sahayak.usage.UsageService usage;
 
-    public AgentService(ProviderAccessService access,
+    public AgentService(com.sahayak.usage.UsageService usage,
+                        ProviderAccessService access,
                         ScheduledTaskRepository taskRepository,
                         AgentNoteRepository noteRepository,
                         ConnectionService connectionService,
@@ -117,6 +119,7 @@ public class AgentService {
         this.attachmentService = attachmentService;
         this.documentTextService = documentTextService;
         this.imageGenerationService = imageGenerationService;
+        this.usage = usage;
     }
 
     /** A finished turn: the reply text plus which brain (lane) answered it. */
@@ -133,6 +136,7 @@ public class AgentService {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
         var chosen = resolveLane(user.id(), provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
+        enforceAllowance(user, resolved);
         String note = visionNote(chosen, resolved);
         try {
             String reply = withFlakeRetry(() ->
@@ -178,6 +182,22 @@ public class AgentService {
     }
 
     /** "auto" → the smart router picks the lane; anything else resolves as before. */
+    /**
+     * Spends one of the user's daily shared-pool messages, or refuses with a way
+     * forward. Free lanes and users on their own key never reach the counter.
+     */
+    private void enforceAllowance(AuthenticatedUser user, ProviderAccessService.ResolvedProvider resolved) {
+        if (!usage.enabled() || !resolved.drawsOnServerPool() || usage.exempt(user.email())) {
+            return;
+        }
+        if (!usage.hasRemaining(user.id())) {
+            log.info("User {} hit the daily shared-pool allowance ({})", user.id(), usage.cap());
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, usage.wallMessage(resolved.label()));
+        }
+        usage.record(user.id());
+    }
+
     private ProviderAccessService.ResolvedProvider resolveLane(Long userId, String provider,
                                                                String message, List<StoredFile> files) {
         if (ProviderAccessService.AUTO_ID.equalsIgnoreCase(provider == null ? "" : provider.trim())) {
@@ -264,6 +284,7 @@ public class AgentService {
             return new StreamReply(result.brain(), Flux.just(result.reply()));
         }
         var resolved = routeForImages(user.id(), chosen, files);
+        enforceAllowance(user, resolved);
         String note = visionNote(chosen, resolved);
         Flux<String> stream;
         try {
@@ -341,6 +362,12 @@ public class AgentService {
 
     public String runScheduledTask(AuthenticatedUser user, ScheduledTask task) {
         var resolved = access.resolveForTask(user.id(), task.getProvider());
+        // Counted, never refused: this spends the shared pool so it belongs in
+        // the tally, but the user committed to this work earlier and a post that
+        // silently never happens is worse than a slightly overdrawn allowance.
+        if (usage.enabled() && resolved.drawsOnServerPool() && !usage.exempt(user.email())) {
+            usage.record(user.id());
+        }
         String message = "Automated run of scheduled task #%d. Execute this instruction now: %s"
                 .formatted(task.getId(), task.getInstruction());
         try {

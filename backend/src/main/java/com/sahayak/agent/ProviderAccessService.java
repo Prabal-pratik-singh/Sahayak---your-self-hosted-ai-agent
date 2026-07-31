@@ -35,10 +35,24 @@ public class ProviderAccessService {
      */
     public record ResolvedProvider(String id, String label, String model, ChatClient client, String healthScope,
                                    boolean toolCapable, boolean visionCapable, boolean liteTools) {
+
+        /**
+         * Whether answering this way spends the server's shared free tiers — the
+         * only thing a daily allowance should ever count.
+         *
+         * The local brain costs nothing, and a user on their own key is spending
+         * their own quota; both are free to the pool. Own keys are recognisable
+         * because {@link #resolve} scopes their health per user ("gemini:u4").
+         */
+        public boolean drawsOnServerPool() {
+            return !LOCAL_ID.equals(id) && healthScope != null && !healthScope.contains(":u");
+        }
     }
 
     /** Pseudo-provider id the client sends to ask for smart routing. */
     public static final String AUTO_ID = "auto";
+    /** The free local-brain lane — never billed to anyone, never metered. */
+    public static final String LOCAL_ID = "local";
 
     // Clearly-simple messages go to the quick lane. Anything smelling of
     // actions, code or real reasoning gets the full engine — when unsure,
@@ -108,7 +122,7 @@ public class ProviderAccessService {
     public ResolvedProvider resolveAuto(Long userId, String message, boolean hasAttachments) {
         if (!hasAttachments && isSimple(message)) {
             if (ollama.available()) {
-                return new ResolvedProvider("local", "Local", ollama.model(), ollama.client(), "local",
+                return new ResolvedProvider(LOCAL_ID, "Local", ollama.model(), ollama.client(), LOCAL_ID,
                         true, false, true);
             }
             if (!serverGroqKey.isBlank()) {
