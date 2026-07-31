@@ -79,7 +79,7 @@ public class ChatClientFactory {
                              @Value("${app.groq.model:openai/gpt-oss-120b}") String groqModel,
                              @Value("${app.cerebras.model:llama-3.3-70b}") String cerebrasModel,
                              @Value("${app.mistral.model:mistral-small-latest}") String mistralModel,
-                             @Value("${app.openrouter.model:meta-llama/llama-3.3-70b-instruct:free}") String openrouterModel) {
+                             @Value("${app.openrouter.model:openai/gpt-oss-20b:free}") String openrouterModel) {
         this.memoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
         this.liteMemoryAdvisor = MessageChatMemoryAdvisor.builder(new LiteWindow(chatMemory)).build();
         this.anthropicModel = anthropicModel;

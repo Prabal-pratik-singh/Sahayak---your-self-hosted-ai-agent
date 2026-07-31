@@ -55,6 +55,7 @@ services:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
       MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-small-latest}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-oss-20b:free}
       APP_DEFAULT_AI: ${APP_DEFAULT_AI:-}
       DB_URL: jdbc:postgresql://postgres:5432/agentdb
       DB_USER: agent

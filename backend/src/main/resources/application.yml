@@ -113,7 +113,11 @@ app:
     # https://openrouter.ai/keys — many models, some free. The free models
     # can't use tools, so this engine is offered as CHAT-ONLY.
     api-key: ${OPENROUTER_API_KEY:}
-    model: ${OPENROUTER_MODEL:meta-llama/llama-3.3-70b-instruct:free}
+    # Which models are free here changes without warning — llama-3.3-70b was
+    # the default until OpenRouter made it paid-only ("use the paid slug
+    # instead"), which 404s every request. Verify a slug still answers before
+    # setting it: GET /api/v1/models and look for ids ending in ":free".
+    model: ${OPENROUTER_MODEL:openai/gpt-oss-20b:free}
   # Long random string. Protects login tokens and encrypts stored app passwords.
   # If empty, one is generated and saved to <home>/.sahayak/app-secret.txt
   secret: ${APP_SECRET:}
