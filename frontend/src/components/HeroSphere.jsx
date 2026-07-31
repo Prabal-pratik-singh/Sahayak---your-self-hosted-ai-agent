@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 // The dashboard centerpiece: a glowing WebGL network-sphere — a point-cloud
@@ -87,6 +87,7 @@ function makeGlowTexture() {
 export default function HeroSphere({ accent }) {
   const mountRef = useRef(null)
   const applyAccentRef = useRef(null) // set by the effect below; called on accent change
+  const [noWebGL, setNoWebGL] = useState(false)
 
   useEffect(() => {
     const mount = mountRef.current
@@ -96,7 +97,17 @@ export default function HeroSphere({ accent }) {
     let width = mount.clientWidth || 320
     let height = mount.clientHeight || 260
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
+    // Phones refuse a WebGL context more often than desktops do — too many live
+    // contexts, low memory, or an older device. An uncaught throw here used to
+    // take the whole page down with it, so fall back to a plain CSS orb.
+    let renderer
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
+    } catch (e) {
+      console.warn('WebGL unavailable — using the CSS fallback orb.', e)
+      setNoWebGL(true)
+      return undefined
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     renderer.setSize(width, height)
     renderer.setClearColor(0x000000, 0)
@@ -332,5 +343,8 @@ export default function HeroSphere({ accent }) {
     return () => cancelAnimationFrame(id)
   }, [accent])
 
+  if (noWebGL) {
+    return <div className="hero-sphere hero-sphere-flat" aria-hidden="true" />
+  }
   return <div className="hero-sphere" ref={mountRef} aria-hidden="true" />
 }

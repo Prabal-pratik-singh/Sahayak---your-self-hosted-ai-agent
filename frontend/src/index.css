@@ -3572,6 +3572,31 @@ kbd {
   height: 100% !important;
 }
 
+/* Shown instead of the 3D sphere when a device won't give us WebGL — a calm
+   glowing orb rather than an empty hole in the dashboard. */
+.hero-sphere-flat::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150px;
+  height: 150px;
+  margin: -75px 0 0 -75px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgba(255, 255, 255, 0.85) 0%, transparent 26%),
+    radial-gradient(circle at 50% 55%, var(--accent) 0%, var(--accent-2) 58%, transparent 74%);
+  box-shadow: 0 0 46px color-mix(in srgb, var(--accent) 40%, transparent),
+    inset 0 0 30px color-mix(in srgb, var(--accent-2) 30%, transparent);
+  animation: orb-breathe 5s ease-in-out infinite;
+}
+
+@keyframes orb-breathe {
+  50% {
+    transform: scale(1.05);
+  }
+}
+
 @media (max-width: 720px) {
   .hero-sphere {
     height: 220px;
@@ -4357,6 +4382,52 @@ kbd {
    Mobile overhaul — the app must feel native on a 360px phone,
    not like a shrunken desktop. Ordered: touch first, then width.
    ================================================================= */
+
+/* ---- last-resort crash screen (ErrorBoundary) ---- */
+.crash {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.crash-card {
+  max-width: 460px;
+  text-align: center;
+  padding: 30px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.crash-card h1 {
+  font-family: var(--font-display);
+  font-size: clamp(20px, 5vw, 26px);
+  margin: 6px 0 0;
+}
+
+.crash-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 6px;
+}
+
+.crash-detail {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
 
 /* ---- daily shared-pool allowance ---- */
 .allowance {

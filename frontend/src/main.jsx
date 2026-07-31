@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PublicLayout from './site/PublicLayout.jsx'
 import './index.css'
 
@@ -12,7 +13,8 @@ const ContactPage = lazy(() => import('./site/ContactPage.jsx'))
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
       <Routes>
         <Route element={<PublicLayout />}>
           <Route
@@ -43,6 +45,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         {/* The app itself (login + dashboard) stays at the root. */}
         <Route path="/*" element={<App />} />
       </Routes>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ErrorBoundary>
   </React.StrictMode>,
 )
