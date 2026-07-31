@@ -30,6 +30,47 @@ const GMAIL_GUIDE = {
   link: 'https://myaccount.google.com/apppasswords',
 }
 
+/**
+ * One integration card.
+ *
+ * Declared at module scope on purpose. It used to live inside
+ * IntegrationsView, which meant every keystroke in a form created a brand-new
+ * component type — React tore the inputs out of the DOM and rebuilt them, so
+ * the field lost focus and only one character per tap ever landed.
+ *
+ * altType: a second connection type that also counts as "this card is
+ * connected" (the Email card: direct SMTP or Gmail-via-Composio).
+ */
+function Card({ type, altType, title, blurb, connections, onDisconnect, children }) {
+  const find = (t) => connections.find((c) => c.type === t)
+  const c = find(type) || (altType ? find(altType) : undefined)
+  return (
+    <div className="card integ-card">
+      <div className="integ-head">
+        <div>
+          <h3>{title}</h3>
+          <p>{blurb}</p>
+        </div>
+        {c ? (
+          <span className={`chip ${c.status === 'ACTIVE' ? 'ok' : 'bad'}`}>{c.status}</span>
+        ) : (
+          <span className="chip">not connected</span>
+        )}
+      </div>
+      {c ? (
+        <div className="integ-connected">
+          <span className="row-text">{c.displayName}</span>
+          <button className="btn ghost danger" onClick={() => onDisconnect(c)}>
+            Disconnect
+          </button>
+        </div>
+      ) : (
+        children
+      )}
+    </div>
+  )
+}
+
 export default function IntegrationsView() {
   const { toast } = useApp()
   const [connections, setConnections] = useState([])
@@ -44,8 +85,6 @@ export default function IntegrationsView() {
   useEffect(() => {
     load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const connected = (type) => connections.find((c) => c.type === type)
 
   const disconnect = async (c) => {
     try {
@@ -111,37 +150,10 @@ export default function IntegrationsView() {
     }
   }
 
-  // altType: a second connection type that also counts as "this card is
-  // connected" (the Email card: direct SMTP or Gmail-via-Composio).
-  const Card = ({ type, altType, title, blurb, children }) => {
-    const c = connected(type) || (altType ? connected(altType) : undefined)
-    return (
-      <div className="card integ-card">
-        <div className="integ-head">
-          <div>
-            <h3>{title}</h3>
-            <p>{blurb}</p>
-          </div>
-          {c ? <span className={`chip ${c.status === 'ACTIVE' ? 'ok' : 'bad'}`}>{c.status}</span> : <span className="chip">not connected</span>}
-        </div>
-        {c ? (
-          <div className="integ-connected">
-            <span className="row-text">{c.displayName}</span>
-            <button className="btn ghost danger" onClick={() => disconnect(c)}>
-              Disconnect
-            </button>
-          </div>
-        ) : (
-          children
-        )}
-      </div>
-    )
-  }
-
   return (
     <div className="integrations view-in">
       <div className="integ-grid">
-        <Card type="EMAIL" altType="GMAIL_COMPOSIO" title="Email (any provider)" blurb="Send email from your own mailbox via SMTP.">
+        <Card connections={connections} onDisconnect={disconnect} type="EMAIL" altType="GMAIL_COMPOSIO" title="Email (any provider)" blurb="Send email from your own mailbox via SMTP.">
           {openForm === 'EMAIL' ? (
             <form
               className="integ-form"
@@ -229,25 +241,25 @@ export default function IntegrationsView() {
           </div>
         </Card>
 
-        <Card type="LINKEDIN" title="LinkedIn" blurb="Publish posts on your own profile (official OAuth).">
+        <Card connections={connections} onDisconnect={disconnect} type="LINKEDIN" title="LinkedIn" blurb="Publish posts on your own profile (official OAuth).">
           <button className="btn ghost" onClick={connectLinkedIn}>
             Connect LinkedIn
           </button>
         </Card>
 
-        <Card type="GITHUB" title="GitHub" blurb="Create issues, list repos and search — as you (official OAuth).">
+        <Card connections={connections} onDisconnect={disconnect} type="GITHUB" title="GitHub" blurb="Create issues, list repos and search — as you (official OAuth).">
           <button className="btn ghost" onClick={connectGitHub}>
             Connect GitHub
           </button>
         </Card>
 
-        <Card type="GOOGLE_CALENDAR" title="Google Calendar" blurb="Create events and check your schedule (official OAuth, connect once).">
+        <Card connections={connections} onDisconnect={disconnect} type="GOOGLE_CALENDAR" title="Google Calendar" blurb="Create events and check your schedule (official OAuth, connect once).">
           <button className="btn ghost" onClick={connectGoogleCalendar}>
             Connect Google Calendar
           </button>
         </Card>
 
-        <Card type="TELEGRAM" title="Telegram" blurb="Your own bot sends messages to a chat you choose. Free.">
+        <Card connections={connections} onDisconnect={disconnect} type="TELEGRAM" title="Telegram" blurb="Your own bot sends messages to a chat you choose. Free.">
           {openForm === 'TELEGRAM' ? (
             <form
               className="integ-form"
@@ -279,7 +291,7 @@ export default function IntegrationsView() {
           )}
         </Card>
 
-        <Card type="DISCORD" title="Discord" blurb="Post into one channel via an incoming webhook.">
+        <Card connections={connections} onDisconnect={disconnect} type="DISCORD" title="Discord" blurb="Post into one channel via an incoming webhook.">
           {openForm === 'DISCORD' ? (
             <form
               className="integ-form"
@@ -304,7 +316,7 @@ export default function IntegrationsView() {
           )}
         </Card>
 
-        <Card type="SLACK" title="Slack" blurb="Post into one channel via an incoming webhook.">
+        <Card connections={connections} onDisconnect={disconnect} type="SLACK" title="Slack" blurb="Post into one channel via an incoming webhook.">
           {openForm === 'SLACK' ? (
             <form
               className="integ-form"
