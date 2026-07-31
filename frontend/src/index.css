@@ -2589,6 +2589,16 @@ kbd {
   border-bottom: 1px solid var(--stroke);
 }
 
+/* A native <select> is as wide as its LONGEST option, and a flex item refuses
+   to shrink below its own content — so one wordy option ("⚡ Auto — smart
+   router (saves your free limits)") shoved this control clean out of the card.
+   min-width:0 lets it shrink; max-width keeps it inside no matter what. */
+.setting-row select {
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
 .setting-row:last-of-type {
   border-bottom: none;
 }
@@ -3384,6 +3394,12 @@ kbd {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
+  }
+
+  /* stacked on a phone, the control gets the full row rather than a stub */
+  .setting-row select,
+  .setting-row .input {
+    width: 100%;
   }
 
   .contact-grid {
