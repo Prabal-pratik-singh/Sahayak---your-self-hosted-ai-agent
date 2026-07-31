@@ -247,6 +247,7 @@ export default function VoiceOverlay({ onClose }) {
           message: question,
           conversationId: conversationRef.current,
           provider: settings.defaultProvider || undefined,
+          voice: true, // spoken aloud — the server keeps this reply short and speakable
         },
       })
       const answer = data.reply?.trim() || 'I got an empty reply — please try again.'

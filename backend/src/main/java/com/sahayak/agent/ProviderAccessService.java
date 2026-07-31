@@ -64,6 +64,20 @@ public class ProviderAccessService {
                     + "|note|remember|forget|task|cancel|upload|publish|tweet|draft"
                     + "|code|coding|bug|debug|error|function|script|program|java|python|javascript|sql|api"
                     + "|explain|analy[sz]e|solve|prove|calculate|essay|write|plan|summari[sz]e|compare|review"
+                    // Feelings and big questions were slipping through to the 3B
+                    // local brain — which is built for "hi" and answers them in
+                    // two flat sentences. They need the full engine, and anything
+                    // that sounds like real distress must never get the small one.
+                    // NOTE: the whole alternation is wrapped in \b(...)\b, so a bare
+                    // stem like "philosoph" would NOT match "philosophy" — word
+                    // stems need an explicit \w* to cover their endings.
+                    + "|feel\\w*|sad|lonely|alone|depress\\w*|anxi\\w*|stress\\w*|upset"
+                    + "|cry\\w*|hurt\\w*|heartbroken|breakup|grie\\w*|died|death|dying|suicid\\w*"
+                    + "|worthless|hopeless|give up|scared|afraid|worried|guilt\\w*|shame|regret\\w*"
+                    + "|meaning\\w*|purpose|philosoph\\w*|existen\\w*|conscious\\w*|soul|god|religio\\w*"
+                    + "|moral\\w*|ethic\\w*|advice|confus\\w*|stuck|motivat\\w*|inspir\\w*|dream\\w*"
+                    + "|ambition|failure|life|love|relationship\\w*|friendship|family|career"
+                    + "|future|belief|believe"
                     // current-facts questions: the big model reliably uses searchWeb, the small one shrugs
                     + "|latest|current|today|tonight|tomorrow|yesterday|news|price|cost|score|match|won|winner"
                     + "|version|release|weather|stock|rate|when is|who is|where is)\\b",

@@ -36,6 +36,9 @@ public class ChatController {
             @Size(max = 8000) String message,
             @Size(max = 64) @Pattern(regexp = "[A-Za-z0-9._-]*") String conversationId,
             @Size(max = 20) @Pattern(regexp = "[a-z]*") String provider,
+            // true only from hands-free voice mode, where the reply is read
+            // aloud and must stay short and speakable
+            Boolean voice,
             @Size(max = 5) List<Long> attachmentIds) {
     }
 
@@ -57,7 +60,8 @@ public class ChatController {
         var user = checkedUser(authentication);
         requireContent(request);
         var result = agentService.chat(
-                user, conversationRef(request), request.message(), request.provider(), request.attachmentIds());
+                user, conversationRef(request), request.message(), request.provider(),
+                Boolean.TRUE.equals(request.voice()), request.attachmentIds());
         return new ChatResponse(result.reply(), result.brain());
     }
 
@@ -72,7 +76,7 @@ public class ChatController {
         var user = checkedUser(authentication);
         requireContent(request);
         var streamReply = agentService.chatStream(user, conversationRef(request), request.message(),
-                request.provider(), request.attachmentIds());
+                request.provider(), Boolean.TRUE.equals(request.voice()), request.attachmentIds());
         // First event: which brain answers (rendered as a small tag in the UI).
         var meta = ServerSentEvent.builder(jsonObject(java.util.Map.of("brain", streamReply.brain())))
                 .event("meta").build();

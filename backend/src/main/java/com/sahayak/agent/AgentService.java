@@ -132,6 +132,7 @@ public class AgentService {
 
     /** @param provider AI provider id, "auto" for smart routing; null/blank = default */
     public AgentReply chat(AuthenticatedUser user, String conversationRef, String message, String provider,
+                           boolean voice,
                            List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
         var chosen = resolveLane(user.id(), provider, message, files);
@@ -140,7 +141,7 @@ public class AgentService {
         String note = visionNote(chosen, resolved);
         try {
             String reply = withFlakeRetry(() ->
-                    prepare(resolved, user, conversationRef, message, files).call().content());
+                    prepare(resolved, voice, user, conversationRef, message, files).call().content());
             // Small models sometimes LEAK a malformed tool call as plain text
             // ("function=searchWeb>{...}") instead of calling it — the API
             // can't catch that, so we do: escalate the turn to the full engine
@@ -149,7 +150,7 @@ public class AgentService {
                 log.warn("Quick lane leaked a malformed tool call — escalating to the full engine");
                 var heavy = access.resolve(user.id(), null);
                 String better = withFlakeRetry(() ->
-                        prepare(heavy, user, conversationRef, message, files).call().content());
+                        prepare(heavy, voice, user, conversationRef, message, files).call().content());
                 health.recordSuccess(heavy.healthScope());
                 return new AgentReply(note + better, brainLabel(heavy));
             }
@@ -172,7 +173,7 @@ public class AgentService {
             String failNote = failoverNote(resolved, fallback, recorded.category());
             try {
                 String reply = withFlakeRetry(() ->
-                        prepare(fallback, user, conversationRef, message, files).call().content());
+                        prepare(fallback, voice, user, conversationRef, message, files).call().content());
                 health.recordSuccess(fallback.healthScope());
                 return new AgentReply(note + failNote + reply, brainLabel(fallback));
             } catch (RuntimeException e2) {
@@ -273,6 +274,7 @@ public class AgentService {
 
     /** Streaming variant: emits the reply token by token. Every outcome is health-tracked. */
     public StreamReply chatStream(AuthenticatedUser user, String conversationRef, String message, String provider,
+                                  boolean voice,
                                   List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
         var chosen = resolveLane(user.id(), provider, message, files);
@@ -280,7 +282,7 @@ public class AgentService {
         // tool-call junk must be caught (and escalated) before the user sees
         // a single token. Quick replies are short — nothing is lost.
         if (chosen.liteTools()) {
-            AgentReply result = chat(user, conversationRef, message, provider, attachmentIds);
+            AgentReply result = chat(user, conversationRef, message, provider, voice, attachmentIds);
             return new StreamReply(result.brain(), Flux.just(result.reply()));
         }
         var resolved = routeForImages(user.id(), chosen, files);
@@ -288,7 +290,7 @@ public class AgentService {
         String note = visionNote(chosen, resolved);
         Flux<String> stream;
         try {
-            stream = prepare(resolved, user, conversationRef, message, files).stream().content();
+            stream = prepare(resolved, voice, user, conversationRef, message, files).stream().content();
         } catch (RuntimeException e) {
             throw health.failure(resolved.healthScope(), resolved.label(), e);
         }
@@ -323,7 +325,7 @@ public class AgentService {
                     resolved.id(), recorded.category(), fallback.id());
             Flux<String> secondStream;
             try {
-                secondStream = prepare(fallback, user, conversationRef, message, files).stream().content();
+                secondStream = prepare(fallback, voice, user, conversationRef, message, files).stream().content();
             } catch (RuntimeException e2) {
                 return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
             }
@@ -372,7 +374,7 @@ public class AgentService {
                 .formatted(task.getId(), task.getInstruction());
         try {
             String result = withFlakeRetry(() -> request(resolved, user,
-                    "u" + user.id() + ":task-" + task.getId(), message, true, List.of()).call().content());
+                    "u" + user.id() + ":task-" + task.getId(), message, true, false, List.of()).call().content());
             health.recordSuccess(resolved.healthScope());
             return result;
         } catch (RuntimeException e) {
@@ -382,15 +384,17 @@ public class AgentService {
     }
 
     private ChatClient.ChatClientRequestSpec prepare(ProviderAccessService.ResolvedProvider resolved,
+                                                     boolean voice,
                                                      AuthenticatedUser user, String conversationRef, String message,
                                                      List<StoredFile> files) {
         String memoryKey = conversationService.resolveMemoryKey(user.id(), conversationRef, message);
-        return request(resolved, user, memoryKey, message, false, files);
+        return request(resolved, user, memoryKey, message, false, voice, files);
     }
 
     private ChatClient.ChatClientRequestSpec request(ProviderAccessService.ResolvedProvider resolved,
                                                      AuthenticatedUser user,
                                                      String memoryKey, String userMessage, boolean automatedRun,
+                                                     boolean voice,
                                                      List<StoredFile> files) {
         // Attached images go to the model as real image input (Spring AI Media),
         // never as a "file path" the model would have to pretend to open.
@@ -403,7 +407,7 @@ public class AgentService {
 
         var spec = resolved.client().prompt()
                 .system(Prompts.system(user, connectionService.promptSummary(user.id()),
-                        notesSummary(user.id()), automatedRun, resolved.toolCapable(), resolved.liteTools()))
+                        notesSummary(user.id()), automatedRun, resolved.toolCapable(), resolved.liteTools(), voice))
                 .user(u -> {
                     u.text(text);
                     if (!images.isEmpty()) {

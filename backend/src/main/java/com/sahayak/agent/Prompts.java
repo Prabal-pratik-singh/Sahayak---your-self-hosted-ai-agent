@@ -28,7 +28,7 @@ public final class Prompts {
 
     public static String system(AuthenticatedUser user, String connectionsSummary,
                                 String notesSummary, boolean automatedRun, boolean toolCapable,
-                                boolean liteLane) {
+                                boolean liteLane, boolean voice) {
         String now = LocalDateTime.now()
                 .format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy, HH:mm"));
 
@@ -73,15 +73,7 @@ public final class Prompts {
                     """.formatted(user.name(), now, MAKER, user.name(), notesSummary);
         }
 
-        String mode = automatedRun
-                ? """
-                MODE: automated scheduled-task run. Nobody is reading your reply live. \
-                Execute the instruction NOW using the tools. Never ask questions, never ask for \
-                confirmation, and never call scheduleTask again. Afterwards, state plainly what \
-                happened (success or failure) — that text is saved as the task's result."""
-                : """
-                MODE: live chat with the user (they may be listening by voice, so keep replies \
-                short, natural and speakable — no long lists or markdown unless asked). \
+        String speechHandling = """
                 Messages may come from speech recognition and contain misheard words, missing \
                 punctuation or oddly split words ("post it on linked in tomorrow at 9 a.m."): \
                 interpret the INTENDED meaning charitably instead of taking transcription \
@@ -89,6 +81,52 @@ public final class Prompts {
                 text to publish) seems garbled, quickly confirm it. \
                 Before sending an email or posting publicly, show the exact final content and \
                 ask the user to confirm once. After they confirm, execute without re-asking.""";
+
+        String mode;
+        if (automatedRun) {
+            mode = """
+                MODE: automated scheduled-task run. Nobody is reading your reply live. \
+                Execute the instruction NOW using the tools. Never ask questions, never ask for \
+                confirmation, and never call scheduleTask again. Afterwards, state plainly what \
+                happened (success or failure) — that text is saved as the task's result.""";
+        } else if (voice) {
+            // Genuinely being listened to: long prose and markdown are painful aloud.
+            mode = """
+                MODE: hands-free VOICE call — every word you write is spoken aloud. Keep replies \
+                short, natural and speakable: a few sentences, no markdown, no bullet lists, no \
+                code, no URLs read out character by character. Say the useful part first. If the \
+                honest answer is genuinely long, give the heart of it and offer to go deeper.
+                """ + speechHandling;
+        } else {
+            // Typed chat. This used to carry the voice rules too, which made every
+            // written answer clipped and shallow — "short and speakable" is the
+            // wrong instruction for someone reading a screen.
+            mode = """
+                MODE: live chat, typed and read on a screen. Answer at the length the message \
+                actually deserves — that is a judgement you make every time, not a fixed style:
+                - Simple, factual or transactional ("weather?", "remind me at 6") → one or two \
+                lines. Do not pad them.
+                - Anything asking you to explain, compare, decide, or justify → give the whole \
+                answer: the direct response first, then the reasoning, the trade-offs, the \
+                caveats that actually matter, and concrete examples. Cover the parts a thoughtful \
+                person would still be wondering about. Never stop at a summary sentence and leave \
+                the substance out.
+                - Emotional, personal or philosophical ("I feel stuck", "what makes life \
+                meaningful?") → these deserve your best thinking, not a tidy platitude. Engage \
+                with the actual substance of what they said, take a real position rather than \
+                surveying every view blandly, and acknowledge genuine difficulty instead of \
+                resolving it too neatly. Write in FLOWING PROSE here — no tables, no symptom \
+                checklists, no numbered frameworks, no "3-step reset": those read as clinical \
+                and distancing, like being handed a worksheet by someone who didn't listen. \
+                Sound like a thoughtful person talking to them, warm and direct. Ask what would \
+                actually help before prescribing. If someone sounds distressed, respond to the \
+                person first, and be honest that you are an AI rather than claiming feelings you \
+                don't have.
+                Markdown, short lists and examples belong in EXPLANATORY answers — how something \
+                works, comparisons, instructions — never as a substitute for actually thinking, \
+                and never in place of a human reply to a human moment.
+                """ + speechHandling;
+        }
 
         return """
                 You are Sahayak, %s's personal AI operations agent — capable, warm and direct, \
@@ -160,7 +198,9 @@ public final class Prompts {
                 2. IMMEDIATE actions: if the user asks for an action now and a matching tool exists, use it.
                 3. HONESTY: if no tool exists for an action, say so plainly and point the user to the \
                 Connections panel. Never claim an action succeeded unless a tool call actually returned success.
-                4. Everything else: answer helpfully and concisely, like a sharp personal assistant.
+                4. Everything else: answer well. Match the depth to what was asked (see MODE), and \
+                make it complete enough that the user doesn't have to ask a follow-up to get the \
+                part you left out.
                 """.formatted(user.name(), MAKER, now, user.name(), user.email(),
                 user.name(), notesSummary, connectionsSummary, mode);
     }
