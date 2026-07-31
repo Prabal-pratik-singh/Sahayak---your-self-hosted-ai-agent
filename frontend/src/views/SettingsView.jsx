@@ -439,6 +439,7 @@ export default function SettingsView() {
         </div>
       </section>
 
+      <AdminStatsCard />
       <AdminCard />
 
       <section className="card">
@@ -474,6 +475,163 @@ function seenInfo(lastSeenAt) {
   if (mins < 60) return { online: false, label: `seen ${mins}m ago` }
   if (mins < 60 * 24) return { online: false, label: `seen ${Math.round(mins / 60)}h ago` }
   return { online: false, label: `seen ${Math.round(mins / 1440)}d ago` }
+}
+
+/** 1284 → "1,284"; 12900 → "12.9K". Big values read better compact. */
+function compact(n) {
+  if (n == null) return '—'
+  if (n < 1000) return String(n)
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}K`.replace('.0K', 'K')
+  return `${(n / 1_000_000).toFixed(1)}M`
+}
+
+function StatTile({ label, value, sub }) {
+  return (
+    <div className="kpi">
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value">{compact(value)}</span>
+      {sub && <span className="kpi-sub">{sub}</span>}
+    </div>
+  )
+}
+
+/**
+ * The owner's dashboard: is it being used, is it working, is the free pool
+ * under strain. Deliberately aggregate — the API behind it counts rows and
+ * never selects anyone's message text.
+ */
+function AdminStatsCard() {
+  const { toast } = useApp()
+  const [s, setS] = useState(null)
+  const [showNumbers, setShowNumbers] = useState(false)
+
+  useEffect(() => {
+    const load = () => api('/admin/stats').then(setS).catch(() => setS(null))
+    load()
+    const id = setInterval(load, 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  if (!s) return null
+
+  const days = [...s.days].reverse() // oldest → newest, so time reads left to right
+  const peak = Math.max(1, ...days.map((d) => d.messages))
+  const peakDay = days.findIndex((d) => d.messages === peak)
+  const capPct = s.cap.enabled && s.cap.spendingToday
+    ? Math.min(100, Math.round((s.cap.poolMessagesToday / (s.cap.spendingToday * s.cap.cap)) * 100))
+    : 0
+
+  const copyNumbers = () => {
+    const rows = ['date,messages,active_users,signups', ...days.map((d) => `${d.day},${d.messages},${d.activeUsers},${d.signups}`)]
+    navigator.clipboard?.writeText(rows.join('\n'))
+      .then(() => toast('14 days of numbers copied as CSV', 'ok'))
+      .catch(() => {})
+  }
+
+  return (
+    <section className="card">
+      <div className="card-title">Admin — how Sahayak is doing</div>
+      <p className="hint">
+        Counts only. This never shows anyone's messages — see the privacy page.
+      </p>
+
+      <div className="kpi-row">
+        <StatTile label="Messages today" value={s.totals.messagesToday} sub={`${compact(s.totals.messages7d)} in 7 days`} />
+        <StatTile label="Active today" value={s.totals.usersActiveToday} sub={`${compact(s.totals.usersActive7d)} this week`} />
+        <StatTile label="New sign-ups" value={s.totals.signupsToday} sub={`${compact(s.totals.users)} total`} />
+        <StatTile label="Own AI key" value={s.totals.usersWithOwnKey} sub="users converted" />
+      </div>
+
+      <div className="stat-block">
+        <div className="stat-head">
+          <b>Messages per day</b>
+          <button className="link-btn" onClick={() => setShowNumbers((v) => !v)}>
+            {showNumbers ? 'Hide numbers' : 'Show numbers'}
+          </button>
+        </div>
+        <div className="bars" role="img" aria-label={`Messages per day for the last ${days.length} days`}>
+          {days.map((d, i) => (
+            <div className="bar-slot" key={d.day} title={`${d.day}: ${d.messages} messages · ${d.activeUsers} active · ${d.signups} new`}>
+              {(i === peakDay || i === days.length - 1) && d.messages > 0 && (
+                <span className="bar-cap">{d.messages}</span>
+              )}
+              <span className="bar" style={{ height: `${Math.max(2, (d.messages / peak) * 100)}%` }} />
+              <span className="bar-day">{d.day.slice(8)}</span>
+            </div>
+          ))}
+        </div>
+        {showNumbers && (
+          <>
+            <div className="num-table">
+              <div className="num-row num-head"><span>Date</span><span>Msgs</span><span>Active</span><span>New</span></div>
+              {[...days].reverse().map((d) => (
+                <div className="num-row" key={d.day}>
+                  <span>{d.day}</span><span>{d.messages}</span><span>{d.activeUsers}</span><span>{d.signups}</span>
+                </div>
+              ))}
+            </div>
+            <button className="link-btn" onClick={copyNumbers}>Copy as CSV</button>
+          </>
+        )}
+      </div>
+
+      {s.cap.enabled && (
+        <div className="stat-block">
+          <div className="stat-head"><b>Free-limit pressure</b></div>
+          <div className="meter" aria-label="Share of today's allowance used by the people using it">
+            <span className="meter-fill" style={{ width: `${capPct}%` }} />
+          </div>
+          <p className="hint">
+            {s.cap.spendingToday === 0
+              ? `Nobody has used the shared pool today. Cap is ${s.cap.cap} messages each.`
+              : `${s.cap.poolMessagesToday} shared messages used today by ${s.cap.spendingToday} ${s.cap.spendingToday === 1 ? 'person' : 'people'} — ${capPct}% of what their allowances permit.`}
+            {s.cap.atLimitToday > 0 && <> <b>{s.cap.atLimitToday} hit the limit</b> (they see the bring-your-own-key wall).</>}
+            {s.cap.nearLimitToday > 0 && <> {s.cap.nearLimitToday} nearly there.</>}
+          </p>
+        </div>
+      )}
+
+      <div className="stat-block">
+        <div className="stat-head"><b>Server engines</b></div>
+        {s.engines.length === 0 && <p className="empty-line">No engine has been called since the last restart.</p>}
+        {s.engines.map((e) => (
+          <div className="engine-row" key={e.id}>
+            <span className="engine-name">
+              <b>{e.label}</b>
+              {e.model && <span className="tag">{e.model}</span>}
+            </span>
+            <span className="engine-meta">
+              <span className={`chip ${e.status === 'ok' ? 'ok' : e.status === 'limited' ? 'warn' : 'bad'}`}>{e.status}</span>
+              <small className="hint-inline">
+                {e.requests === 0 ? 'not used yet' : `${e.requests} call${e.requests === 1 ? '' : 's'} · ${e.failures} failed`}
+              </small>
+            </span>
+            {e.lastError && e.status !== 'ok' && <p className="engine-error">{e.lastError}</p>}
+          </div>
+        ))}
+        <p className="hint">{s.enginesNote}</p>
+      </div>
+
+      {s.features.length > 0 && (
+        <div className="stat-block">
+          <div className="stat-head"><b>Actions taken (30 days)</b></div>
+          <div className="chip-row">
+            {s.features.map((f) => (
+              <span className="chip" key={f.kind}>{f.kind} · {f.count}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="stat-block">
+        <div className="stat-head"><b>Other</b></div>
+        <p className="hint">
+          {s.totals.conversations} conversations · {s.totals.connections} connected apps ·{' '}
+          {s.totals.tasksPending} tasks pending · {s.totals.tasksFailed} tasks failed
+        </p>
+      </div>
+    </section>
+  )
 }
 
 function AdminCard() {

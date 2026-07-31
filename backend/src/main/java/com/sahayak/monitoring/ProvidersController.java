@@ -7,8 +7,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
+
+
 import java.util.List;
 import java.util.Map;
 
@@ -55,20 +55,7 @@ public class ProvidersController {
                 .toList();
     }
 
-    /** ok = last call worked; limited = quota; error = bad key; down = unreachable/failing. */
     private static String status(ProviderHealthService.HealthSnapshot s) {
-        if (s.consecutiveFailures() == 0) {
-            return "ok";
-        }
-        // an old failure with nothing after it fades back to ok after 10 minutes
-        if (s.lastError() != null && LocalDateTime.parse(s.lastError().at())
-                .isBefore(LocalDateTime.now().minus(Duration.ofMinutes(10)))) {
-            return "ok";
-        }
-        return switch (s.lastError() != null ? s.lastError().category() : "") {
-            case "QUOTA" -> "limited";
-            case "INVALID_KEY" -> "error";
-            default -> "down";
-        };
+        return ProviderHealthService.statusOf(s);
     }
 }

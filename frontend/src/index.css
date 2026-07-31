@@ -4445,6 +4445,176 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* =================================================================
+   Admin dashboard — aggregate figures only
+   ================================================================= */
+
+.kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 12px 0 4px;
+}
+
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 11px 13px;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--bg2) 70%, transparent);
+}
+
+.kpi-label {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* proportional figures on purpose — tabular-nums looks loose at this size */
+.kpi-value {
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+.kpi-sub {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.stat-block {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+}
+
+.stat-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+}
+
+/* ---- one-series column chart: one hue, no legend needed ---- */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px; /* the surface gap that separates touching columns */
+  height: 132px;
+  padding-top: 16px; /* room for the two direct labels */
+}
+
+.bar-slot {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.bar {
+  width: 100%;
+  max-width: 24px; /* never fill the slot — the leftover is air */
+  background: var(--accent);
+  border-radius: 4px 4px 0 0; /* rounded data-end, square on the baseline */
+  transition: height 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* labelled sparingly: the peak and today, never every column */
+.bar-cap {
+  position: absolute;
+  top: -15px;
+  font-size: 10.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bar-day {
+  margin-top: 5px;
+  font-size: 9.5px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.num-table {
+  margin-top: 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.num-row {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 1fr;
+  gap: 6px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.num-row span:not(:first-child) {
+  text-align: right;
+}
+
+.num-head {
+  color: var(--faint);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- meter: fill carries severity, track is a lighter step of it ---- */
+.meter {
+  height: 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg2));
+  overflow: hidden;
+}
+
+.meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.4s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.engine-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--stroke);
+}
+
+.engine-row:last-of-type {
+  border-bottom: none;
+}
+
+.engine-name,
+.engine-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.engine-error {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
 /* ---- daily shared-pool allowance ---- */
 .allowance {
   margin: 0 0 4px;

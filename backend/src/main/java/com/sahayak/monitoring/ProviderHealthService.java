@@ -28,6 +28,27 @@ public class ProviderHealthService {
                                  ErrorInfo lastError, String lastSuccessAt) {
     }
 
+    /**
+     * ok = last call worked; limited = quota; error = bad key; down = unreachable.
+     * Shared by the per-user health popover and the owner's dashboard so they can
+     * never disagree about whether an engine is healthy.
+     */
+    public static String statusOf(HealthSnapshot s) {
+        if (s == null || s.consecutiveFailures() == 0) {
+            return "ok";
+        }
+        // an old failure with nothing after it fades back to ok after 10 minutes
+        if (s.lastError() != null && java.time.LocalDateTime.parse(s.lastError().at())
+                .isBefore(java.time.LocalDateTime.now().minus(java.time.Duration.ofMinutes(10)))) {
+            return "ok";
+        }
+        return switch (s.lastError() != null ? s.lastError().category() : "") {
+            case "QUOTA" -> "limited";
+            case "INVALID_KEY" -> "error";
+            default -> "down";
+        };
+    }
+
     private static final class Stats {
         final LongAdder total = new LongAdder();
         final LongAdder failures = new LongAdder();

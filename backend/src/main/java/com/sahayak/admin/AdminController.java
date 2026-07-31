@@ -48,9 +48,11 @@ public class AdminController {
     private final AuthTokenRepository tokenRepository;
     private final AuthService authService;
     private final JdbcTemplate jdbc;
+    private final AdminStatsService stats;
     private final String adminEmail;
 
     public AdminController(UserRepository userRepository,
+                           AdminStatsService stats,
                            AuthTokenRepository tokenRepository,
                            AuthService authService,
                            JdbcTemplate jdbc,
@@ -59,7 +61,15 @@ public class AdminController {
         this.tokenRepository = tokenRepository;
         this.authService = authService;
         this.jdbc = jdbc;
+        this.stats = stats;
         this.adminEmail = adminEmail;
+    }
+
+    /** Aggregate dashboard — counts only, never anyone's message content. */
+    @GetMapping("/stats")
+    public AdminStatsService.Dashboard stats(Authentication authentication) {
+        requireAdmin(authentication);
+        return stats.dashboard();
     }
 
     @GetMapping("/overview")
