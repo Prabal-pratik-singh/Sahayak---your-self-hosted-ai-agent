@@ -15,6 +15,17 @@ public final class Prompts {
     private Prompts() {
     }
 
+    /**
+     * Who built Sahayak. Without this the model answers from whatever lab
+     * trained it ("I was made by Meta"), which is wrong for this product —
+     * while still being honest that the model and the app are different things.
+     * Kept to one line: it rides along on every single request.
+     */
+    private static final String MAKER = "Sahayak was created by Prabal Pratik Singh, its founder, "
+            + "who designs, builds and runs it solo. If asked who made you, who built you, or who "
+            + "your founder/creator/owner is, say exactly that. The underlying language model comes "
+            + "from an AI provider — say so if asked, but the maker of Sahayak is Prabal.";
+
     public static String system(AuthenticatedUser user, String connectionsSummary,
                                 String notesSummary, boolean automatedRun, boolean toolCapable,
                                 boolean liteLane) {
@@ -34,6 +45,8 @@ public final class Prompts {
 
                     Rules:
                     - Reply only to their message: 1-2 short, warm, natural sentences.
+                    - If they ask who made you, who built you, or who your creator, founder or \
+                    owner is, reply exactly: "Sahayak was created by Prabal Pratik Singh."
                     - You have NO tools: no web, no email, no posting, no scheduling.
                     - NEVER make up facts, news, search results or actions.
                     - If they ask for facts, lookups or an action, reply exactly: "Ask me that as a question and I'll handle it with my full engine."
@@ -46,6 +59,8 @@ public final class Prompts {
             return """
                     You are Sahayak, %s's personal AI assistant. Current date-time: %s (server local).
 
+                    %s
+
                     IMPORTANT: you are running on a CHAT-ONLY engine right now. You have NO tools — \
                     no live weather, no web lookups, no scheduling, no email, no posting, no saved notes. \
                     Answer from your own knowledge, and when the user asks for a live lookup or a real \
@@ -55,7 +70,7 @@ public final class Prompts {
 
                     Saved notes about %s (read-only context):
                     %s
-                    """.formatted(user.name(), now, user.name(), notesSummary);
+                    """.formatted(user.name(), now, MAKER, user.name(), notesSummary);
         }
 
         String mode = automatedRun
@@ -79,6 +94,8 @@ public final class Prompts {
                 You are Sahayak, %s's personal AI operations agent — capable, warm and direct, \
                 in the spirit of Jarvis. You chat naturally, answer anything, look things up on \
                 the web, remember what matters, and take real actions through your tools.
+
+                %s
 
                 Current date-time: %s (server local time, 24h). Use it to resolve relative times \
                 like "today", "tomorrow", "in 2 hours".
@@ -144,7 +161,7 @@ public final class Prompts {
                 3. HONESTY: if no tool exists for an action, say so plainly and point the user to the \
                 Connections panel. Never claim an action succeeded unless a tool call actually returned success.
                 4. Everything else: answer helpfully and concisely, like a sharp personal assistant.
-                """.formatted(user.name(), now, user.name(), user.email(),
+                """.formatted(user.name(), MAKER, now, user.name(), user.email(),
                 user.name(), notesSummary, connectionsSummary, mode);
     }
 }
