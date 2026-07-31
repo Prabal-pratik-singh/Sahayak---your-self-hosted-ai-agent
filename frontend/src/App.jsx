@@ -147,6 +147,15 @@ export default function App() {
     api('/models').then(setModels).catch(() => {})
   }, [])
 
+  /**
+   * Reload everything the app shows, without a page reload — the only way to
+   * refresh when Sahayak runs as a home-screen app (no browser reload button)
+   * and the friendlier way everywhere else, since it keeps your open chat.
+   */
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshConversations(), refreshTasks(), refreshHealth(), refreshModels()])
+  }, [refreshConversations, refreshTasks, refreshHealth, refreshModels])
+
   useEffect(() => {
     if (!user) return
     refreshConversations()
@@ -238,6 +247,7 @@ export default function App() {
     refreshTasks,
     models,
     refreshModels,
+    refreshAll,
     providerHealth,
     refreshHealth,
     sysInfo,

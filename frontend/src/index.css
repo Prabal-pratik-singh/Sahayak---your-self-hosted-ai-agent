@@ -4357,6 +4357,17 @@ kbd {
    not like a shrunken desktop. Ordered: touch first, then width.
    ================================================================= */
 
+/* ---- refresh button ---- */
+.top-refresh.spinning svg {
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* native selects render as white system widgets (the Voice-language
    picker was white-on-white) — give every select inside a card the
    app's own dark chrome. Topbar/composer selects have their own look. */
