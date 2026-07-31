@@ -10,6 +10,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: sahayak-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: agentdb
       POSTGRES_USER: agent
@@ -29,6 +30,7 @@ services:
   backend:
     build: ./backend
     container_name: sahayak-backend
+    restart: unless-stopped
     profiles: ["app"]
     depends_on:
       postgres:
@@ -88,6 +90,7 @@ services:
   frontend:
     build: ./frontend
     container_name: sahayak-frontend
+    restart: unless-stopped
     profiles: ["app"]
     depends_on:
       - backend
@@ -102,6 +105,7 @@ services:
   ollama:
     image: ollama/ollama:latest
     container_name: sahayak-ollama
+    restart: unless-stopped
     profiles: ["app"]
     environment:
       # Keep the model warm so replies start instantly instead of paying a
