@@ -4358,6 +4358,32 @@ kbd {
    not like a shrunken desktop. Ordered: touch first, then width.
    ================================================================= */
 
+/* ---- a key pasted into the wrong provider's box ---- */
+.key-mismatch {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--accent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: baseline;
+}
+
+/* ---- one-click provider sign-in (OpenRouter) ---- */
+.key-oauth {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--stroke);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.key-oauth .hint {
+  margin: 0;
+}
+
 /* ---- refresh button ---- */
 .top-refresh.spinning svg {
   animation: spin 0.7s linear infinite;

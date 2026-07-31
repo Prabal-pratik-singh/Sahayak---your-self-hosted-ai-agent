@@ -185,19 +185,32 @@ export default function App() {
     if (!user) return
     const params = new URLSearchParams(window.location.search)
     const connected = params.get('connected')
+    const failed = params.get('error')
+    // OpenRouter sign-in produces an AI KEY, which lives in Settings — every
+    // other flow produces a connected app, which lives in Integrations.
+    const isKeyFlow = (value) => !!value && value.toLowerCase().includes('openrouter')
+    const land = (value) => {
+      if (isKeyFlow(value)) {
+        setSettingsAnchor('ai-keys')
+        setView('settings')
+        refreshModels()
+      } else {
+        setView('integrations')
+      }
+    }
     if (connected) {
       // "google-calendar" → "Google Calendar"
       const label = connected.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')
       toast(`${label} connected ✓`, 'ok')
-      setView('integrations')
-    } else if (params.get('error')) {
-      toast(params.get('error'), 'error')
-      setView('integrations')
+      land(connected)
+    } else if (failed) {
+      toast(failed, 'error')
+      land(failed)
     }
     if ([...params.keys()].length > 0) {
       window.history.replaceState({}, '', window.location.pathname)
     }
-  }, [user, toast])
+  }, [user, toast, refreshModels])
 
   // ---- navigation ----
   const nav = (next) => {

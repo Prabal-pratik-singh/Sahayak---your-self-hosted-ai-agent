@@ -20,6 +20,26 @@ const KEY_LINKS = {
   openrouter: 'openrouter.ai/keys (free models)',
 }
 
+// Most providers stamp a recognisable prefix on their keys, so a key pasted
+// into the wrong box can be spotted before the provider rejects it and the
+// user is left guessing. Order matters: sk-ant- and sk-or- are both "sk-".
+// Mistral keys are bare 32-character strings with nothing to match on, so a
+// key we can't place is simply left alone.
+const KEY_PREFIXES = [
+  ['anthropic', 'sk-ant-'],
+  ['openrouter', 'sk-or-'],
+  ['groq', 'gsk_'],
+  ['cerebras', 'csk-'],
+  ['gemini', 'AIza'],
+  ['openai', 'sk-'],
+]
+
+function detectProvider(key) {
+  const value = (key || '').trim()
+  if (value.length < 8) return null // too short to judge — user is still typing
+  return KEY_PREFIXES.find(([, prefix]) => value.startsWith(prefix))?.[0] || null
+}
+
 // "How do I get a key?" guidance, keyed by the app's provider ids
 // (anthropic = Claude, openai = ChatGPT). URLs/notes/steps are verbatim —
 // the provider's own page is the source of truth.
@@ -113,8 +133,8 @@ function AiKeysCard({ highlight }) {
     refreshHealth()
   }
 
-  const save = async (provider) => {
-    const apiKey = (inputs[provider] || '').trim()
+  const save = async (provider, keyOverride) => {
+    const apiKey = (keyOverride ?? inputs[provider] ?? '').trim()
     if (!apiKey || busyProvider) return
     setBusyProvider(provider)
     try {
@@ -125,6 +145,24 @@ function AiKeysCard({ highlight }) {
     } catch (e) {
       toast(e.message, 'error')
     } finally {
+      setBusyProvider('')
+    }
+  }
+
+  /** Pasted into the wrong box: file it where it belongs, in one tap. */
+  const moveKey = async (from, to) => {
+    const apiKey = (inputs[from] || '').trim()
+    setInputs((s) => ({ ...s, [from]: '' }))
+    await save(to, apiKey)
+  }
+
+  const connectOpenRouter = async () => {
+    setBusyProvider('openrouter')
+    try {
+      const { url } = await api('/keys/openrouter/authorize')
+      window.location.href = url // leaves the app; we come back via the callback
+    } catch (e) {
+      toast(e.message, 'error')
       setBusyProvider('')
     }
   }
@@ -187,6 +225,37 @@ function AiKeysCard({ highlight }) {
               </button>
             )}
           </div>
+
+          {(() => {
+            const belongsTo = detectProvider(inputs[k.provider])
+            if (!belongsTo || belongsTo === k.provider) return null
+            const owner = keys.find((other) => other.provider === belongsTo)
+            if (!owner) return null
+            return (
+              <p className="key-mismatch">
+                That looks like a <b>{owner.label}</b> key, not {k.label}.{' '}
+                <button
+                  className="link-btn"
+                  disabled={!!busyProvider}
+                  onClick={() => moveKey(k.provider, belongsTo)}
+                >
+                  Save it under {owner.label} instead
+                </button>
+              </p>
+            )
+          })()}
+
+          {k.provider === 'openrouter' && (
+            <div className="key-oauth">
+              <button className="btn ghost" disabled={!!busyProvider} onClick={connectOpenRouter}>
+                {busyProvider === 'openrouter' ? 'Opening OpenRouter…' : '⚡ Connect with OpenRouter — no key to copy'}
+              </button>
+              <p className="hint">
+                Sign in at OpenRouter and it hands this server a key for <b>your</b> account, so you
+                never paste anything. OpenRouter is the only engine that offers this.
+              </p>
+            </div>
+          )}
 
           {KEY_GUIDES[k.provider] && (
             <div className="key-guide-wrap">

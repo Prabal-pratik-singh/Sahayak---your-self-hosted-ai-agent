@@ -49,6 +49,9 @@ public class SecurityConfig {
                                 "/api/integrations/github/callback",
                                 "/api/integrations/google-calendar/callback",
                                 "/api/integrations/composio-gmail/callback",
+                                // OpenRouter sends the browser back here after sign-in; the
+                                // random state in the path is what proves it's ours.
+                                "/api/keys/openrouter/callback/**",
                                 "/error")
                         .permitAll()
                         .anyRequest().authenticated())
