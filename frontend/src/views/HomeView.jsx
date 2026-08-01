@@ -62,6 +62,14 @@ const ACTION_ICONS = {
   image: '🎨',
 }
 
+// Kept in step with the same list in Settings.
+const HOME_ACCENTS = [
+  { id: 'cyan', label: 'Cyan' },
+  { id: 'amber', label: 'Amber' },
+  { id: 'violet', label: 'Violet' },
+  { id: 'darkblue', label: 'Dark Blue' },
+]
+
 const PROVIDER_STATUS = {
   ok: ['Healthy', 'ok'],
   limited: ['Rate-limited', 'warn'],
@@ -360,6 +368,41 @@ export default function HomeView() {
               ))}
             </div>
           )}
+        </section>
+
+        {/* Appearance lives here as well as in Settings: on a phone the
+            topbar has no room for a theme button, and nobody goes hunting
+            through Settings for dark mode. */}
+        <section className="card">
+          <div className="card-title">Appearance</div>
+          <div className="setting-row">
+            <span>Theme</span>
+            <div className="seg">
+              {['dark', 'light', 'system'].map((t) => (
+                <button
+                  key={t}
+                  className={settings.theme === t ? 'active' : ''}
+                  onClick={() => settings.set({ theme: t })}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="setting-row">
+            <span>Accent</span>
+            <div className="swatches">
+              {HOME_ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  className={`swatch ${a.id} ${settings.accent === a.id ? 'active' : ''}`}
+                  title={a.label}
+                  aria-label={`${a.label} accent`}
+                  onClick={() => settings.set({ accent: a.id })}
+                />
+              ))}
+            </div>
+          </div>
         </section>
 
         <section className="card">

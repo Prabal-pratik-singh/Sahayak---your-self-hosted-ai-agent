@@ -3,6 +3,7 @@ package com.sahayak.monitoring;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,13 +19,19 @@ class ProviderHealthServiceTest {
 
         assertEquals(AiErrorCategory.QUOTA, e.category());
         assertEquals("gemini", e.providerId());
-        assertTrue(e.friendlyMessage().contains("Gemini"), e.friendlyMessage());
+
+        // Two audiences: the chat message stays clean of provider internals…
+        assertFalse(e.friendlyMessage().contains("429"), e.friendlyMessage());
+        assertFalse(e.friendlyMessage().contains("Gemini"), e.friendlyMessage());
 
         var snap = health.snapshot().get("gemini");
         assertEquals(1, snap.totalRequests());
         assertEquals(1, snap.totalFailures());
         assertEquals(1, snap.consecutiveFailures());
         assertEquals("QUOTA", snap.lastError().category());
+        // …while the owner's diagnostics keep the provider's own words, which
+        // is the only thing that identifies a broken key or renamed model.
+        assertTrue(snap.lastError().message().contains("429 quota exceeded"), snap.lastError().message());
     }
 
     @Test

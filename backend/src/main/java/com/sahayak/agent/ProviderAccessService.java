@@ -178,12 +178,30 @@ public class ProviderAccessService {
     }
 
     /** The engine used when the user doesn't pick one: server default, else their first key. */
+    /**
+     * The engine used when the user doesn't pick one.
+     *
+     * A user's OWN key wins over the server default. This used to be the other
+     * way round, which was backwards for everyone: they'd burn the shared free
+     * pool — and their own daily allowance — while the unlimited key they went
+     * to the trouble of adding sat unused. Chat-only keys are skipped for the
+     * default, because silently losing reminders and posting is worse than
+     * spending a shared message; they stay pickable in the dropdown.
+     */
     public String defaultFor(Long userId) {
+        List<AccessOption> options = optionsFor(userId);
+        var ownAndCapable = options.stream()
+                .filter(o -> o.ownKey() && o.toolCapable())
+                .map(AccessOption::id)
+                .findFirst();
+        if (ownAndCapable.isPresent()) {
+            return ownAndCapable.get();
+        }
         String serverDefault = registry.defaultId();
         if (serverDefault != null) {
             return serverDefault;
         }
-        return optionsFor(userId).stream().map(AccessOption::id).findFirst().orElse(null);
+        return options.stream().map(AccessOption::id).findFirst().orElse(null);
     }
 
     public ResolvedProvider resolve(Long userId, String requested) {

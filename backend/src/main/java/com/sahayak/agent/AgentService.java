@@ -138,7 +138,9 @@ public class AgentService {
         var chosen = resolveLane(user.id(), provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
         enforceAllowance(user, resolved);
-        String note = visionNote(chosen, resolved);
+        // No "X answered instead" preamble: the brain tag under every reply
+        // already names the engine, so a note in the text is noise pretending
+        // to be transparency.
         try {
             String reply = withFlakeRetry(() ->
                     prepare(resolved, voice, user, conversationRef, message, files).call().content());
@@ -152,10 +154,10 @@ public class AgentService {
                 String better = withFlakeRetry(() ->
                         prepare(heavy, voice, user, conversationRef, message, files).call().content());
                 health.recordSuccess(heavy.healthScope());
-                return new AgentReply(note + better, brainLabel(heavy));
+                return new AgentReply(better, brainLabel(heavy));
             }
             health.recordSuccess(resolved.healthScope());
-            return new AgentReply(note.isEmpty() ? reply : note + reply, brainLabel(resolved));
+            return new AgentReply(reply, brainLabel(resolved));
         } catch (RuntimeException e) {
             // Record the failure either way; then, if this is the kind of
             // outage another engine can cover (quota/down/retired model),
@@ -170,12 +172,12 @@ public class AgentService {
             var fallback = second.get();
             log.warn("Engine '{}' failed ({}) — failing over to '{}'",
                     resolved.id(), recorded.category(), fallback.id());
-            String failNote = failoverNote(resolved, fallback, recorded.category());
+
             try {
                 String reply = withFlakeRetry(() ->
                         prepare(fallback, voice, user, conversationRef, message, files).call().content());
                 health.recordSuccess(fallback.healthScope());
-                return new AgentReply(note + failNote + reply, brainLabel(fallback));
+                return new AgentReply(reply, brainLabel(fallback));
             } catch (RuntimeException e2) {
                 throw health.failure(fallback.healthScope(), fallback.label(), e2);
             }
@@ -241,20 +243,6 @@ public class AgentService {
         return files.stream().anyMatch(f -> "image".equals(f.getKind()));
     }
 
-    /** Honest heads-up that a different engine had to step in for this message. */
-    private static String failoverNote(ProviderAccessService.ResolvedProvider failed,
-                                       ProviderAccessService.ResolvedProvider used,
-                                       AiErrorCategory category) {
-        String why = switch (category) {
-            case QUOTA -> "its usage limit is reached";
-            case PROVIDER_DOWN -> "it is having problems";
-            case MODEL_UNAVAILABLE -> "its model is unavailable";
-            default -> "it is unavailable";
-        };
-        return "_" + failed.label() + " couldn't answer (" + why + "), so "
-                + used.label() + " stepped in for this one._\n\n";
-    }
-
     /**
      * Free Llama models occasionally emit a tool call in broken syntax and the
      * provider 400s the whole turn (Groq: "tool_use_failed"). The request was
@@ -287,7 +275,7 @@ public class AgentService {
         }
         var resolved = routeForImages(user.id(), chosen, files);
         enforceAllowance(user, resolved);
-        String note = visionNote(chosen, resolved);
+        // (no vision preamble — the brain tag names the engine that answered)
         Flux<String> stream;
         try {
             stream = prepare(resolved, voice, user, conversationRef, message, files).stream().content();
@@ -329,12 +317,11 @@ public class AgentService {
             } catch (RuntimeException e2) {
                 return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
             }
-            return Flux.just(failoverNote(resolved, fallback, recorded.category()))
-                    .concatWith(secondStream
+            return Flux.from(secondStream
                             .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
                             .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
         });
-        Flux<String> finalStream = note.isEmpty() ? withFailover : Flux.just(note).concatWith(withFailover);
+        Flux<String> finalStream = withFailover;
         return new StreamReply(brainLabel(resolved), finalStream);
     }
 
@@ -351,15 +338,6 @@ public class AgentService {
             return chosen;
         }
         return access.visionFallback(userId, chosen).orElse(chosen);
-    }
-
-    /** Honest little heads-up when a different engine had to answer an image message. */
-    private static String visionNote(ProviderAccessService.ResolvedProvider chosen,
-                                     ProviderAccessService.ResolvedProvider used) {
-        if (used == chosen) {
-            return "";
-        }
-        return "_" + chosen.label() + " can't see images, so " + used.label() + " answered this one._\n\n";
     }
 
     public String runScheduledTask(AuthenticatedUser user, ScheduledTask task) {

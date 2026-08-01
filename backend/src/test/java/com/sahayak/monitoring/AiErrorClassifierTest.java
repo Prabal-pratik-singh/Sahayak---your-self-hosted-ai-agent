@@ -3,9 +3,11 @@ package com.sahayak.monitoring;
 import org.junit.jupiter.api.Test;
 
 import java.net.UnknownHostException;
+import java.util.List;
 import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AiErrorClassifierTest {
@@ -53,11 +55,31 @@ class AiErrorClassifierTest {
         assertEquals(AiErrorCategory.UNKNOWN, AiErrorClassifier.classify(new RuntimeException("weird")));
     }
 
+    /**
+     * A user never chose "Gemini" and cannot act on Gemini being rate-limited —
+     * by the time they see this, the router has already tried the alternatives.
+     * So everyday failures speak as Sahayak and point at the one thing that
+     * actually fixes a shared-quota problem.
+     */
     @Test
-    void friendlyMessagesNameTheProvider() {
-        String msg = AiErrorClassifier.friendly(AiErrorCategory.QUOTA, "Gemini");
-        assertTrue(msg.contains("Gemini"), msg);
-        assertTrue(msg.toLowerCase().contains("limit") || msg.toLowerCase().contains("quota"), msg);
+    void everydayFailuresDoNotNameTheEngine() {
+        String quota = AiErrorClassifier.friendly(AiErrorCategory.QUOTA, "Gemini");
+        assertFalse(quota.contains("Gemini"), quota);
+        assertTrue(quota.contains("Sahayak"), quota);
+        assertTrue(quota.contains("your own free AI key"), "should offer the way out: " + quota);
+
+        for (AiErrorCategory c : List.of(AiErrorCategory.PROVIDER_DOWN, AiErrorCategory.NETWORK,
+                AiErrorCategory.TIMEOUT, AiErrorCategory.UNKNOWN, AiErrorCategory.TOOL_CALL_FLAKE)) {
+            String msg = AiErrorClassifier.friendly(c, "Gemini");
+            assertFalse(msg.contains("Gemini"), c + ": " + msg);
+        }
+    }
+
+    /** Faults only the owner can repair still name the engine — the name IS the fix. */
+    @Test
+    void ownerFixableFaultsStillNameTheEngine() {
+        assertTrue(AiErrorClassifier.friendly(AiErrorCategory.INVALID_KEY, "Mistral").contains("Mistral"));
+        assertTrue(AiErrorClassifier.friendly(AiErrorCategory.MODEL_UNAVAILABLE, "Mistral").contains("Mistral"));
     }
 
     @Test

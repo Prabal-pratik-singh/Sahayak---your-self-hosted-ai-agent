@@ -65,25 +65,34 @@ public final class AiErrorClassifier {
         return AiErrorCategory.UNKNOWN;
     }
 
-    /** One clear sentence for the user, naming the provider. */
+    /**
+     * One clear sentence for the person in the chat.
+     *
+     * Which engine was being used is Sahayak's business, not theirs — a user
+     * who never chose "Groq" cannot act on "Groq is rate-limited", and by the
+     * time they see this the router has already tried the alternatives. So the
+     * everyday failures speak as Sahayak and offer the one thing that actually
+     * fixes a shared-quota problem: their own key. Faults only the OWNER can
+     * repair still name the provider, because that name is the fix.
+     */
     public static String friendly(AiErrorCategory category, String providerLabel) {
         return switch (category) {
-            case QUOTA -> "You've hit " + providerLabel + "'s usage limit — free tiers cap how many "
-                    + "requests you get per minute and per day. Wait a bit and try again, add your own key "
-                    + "in Settings, or switch to another AI in the dropdown.";
+            case QUOTA -> "Sahayak's free AI capacity is used up for the moment — it refills shortly, "
+                    + "so please try again in a few minutes. To keep going right now with no limit, add "
+                    + "your own free AI key in Settings → AI engine keys. It takes about two minutes and "
+                    + "costs nothing.";
             case INVALID_KEY -> providerLabel + " rejected the API key — it looks invalid, expired, or "
-                    + "missing permissions. The server owner should check that key.";
+                    + "missing permissions. If it's your own key, re-add it in Settings → AI engine keys.";
             case MODEL_UNAVAILABLE -> providerLabel + " no longer offers the configured model (providers "
                     + "rename or retire them). The server owner should update the model name for " + providerLabel + ".";
-            case TOOL_CALL_FLAKE -> providerLabel + "'s model fumbled while using a tool — a known quirk "
-                    + "of free Llama models. It was retried automatically; if you still see this, send the "
-                    + "message again or switch to Gemini for action-heavy commands.";
-            case PROVIDER_DOWN -> providerLabel + " seems to be having problems right now. "
-                    + "Try again shortly, or switch to another AI.";
-            case NETWORK -> "Could not reach " + providerLabel + " — the server may have lost its "
-                    + "internet connection.";
-            case TIMEOUT -> providerLabel + " took too long to answer. Please try again.";
-            case UNKNOWN -> providerLabel + " returned an unexpected error. Please try again.";
+            case TOOL_CALL_FLAKE -> "Sahayak stumbled while using one of its tools — an occasional quirk "
+                    + "of free AI models. It retried automatically; if you see this again, send the "
+                    + "message once more.";
+            case PROVIDER_DOWN -> "Sahayak is having trouble reaching its AI right now. "
+                    + "Please try again in a moment.";
+            case NETWORK -> "Sahayak couldn't reach the internet just now. Please try again shortly.";
+            case TIMEOUT -> "That one took too long to answer. Please try again.";
+            case UNKNOWN -> "Something went wrong answering that. Please try again.";
         };
     }
 

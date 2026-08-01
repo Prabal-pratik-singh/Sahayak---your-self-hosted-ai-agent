@@ -82,18 +82,22 @@ public class ProviderHealthService {
 
         AiErrorCategory category = AiErrorClassifier.classify(error);
         String reason = AiErrorClassifier.providerReason(error);
-        String message = AiErrorClassifier.friendly(category, providerLabel);
-        if (reason != null && category != AiErrorCategory.TIMEOUT) {
-            message += " (Provider said: \"" + reason + "\")";
-        }
-        stats.lastError = new ErrorInfo(category.name(), message, LocalDateTime.now().toString());
+
+        // Two audiences, two messages. The user gets one clean sentence; the
+        // owner's health panel keeps the provider's raw words, which is the
+        // thing that actually identifies a broken key or a renamed model.
+        String userMessage = AiErrorClassifier.friendly(category, providerLabel);
+        String diagnostic = (reason != null && category != AiErrorCategory.TIMEOUT)
+                ? userMessage + " (Provider said: \"" + reason + "\")"
+                : userMessage;
+        stats.lastError = new ErrorInfo(category.name(), diagnostic, LocalDateTime.now().toString());
 
         log.warn("AI provider '{}' failure #{} [{}]: {}", providerId, streak, category,
                 reason != null ? reason : String.valueOf(error));
         // providerId may be a per-user health scope like "gemini:u4" — the
         // exception (and API error body) should carry only the clean id.
         String cleanId = providerId.contains(":") ? providerId.substring(0, providerId.indexOf(':')) : providerId;
-        return new ProviderException(cleanId, providerLabel, category, message, error);
+        return new ProviderException(cleanId, providerLabel, category, userMessage, error);
     }
 
     public Map<String, HealthSnapshot> snapshot() {
