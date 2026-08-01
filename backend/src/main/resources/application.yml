@@ -109,6 +109,23 @@ app:
     # https://console.mistral.ai — free "experiment" tier.
     api-key: ${MISTRAL_API_KEY:}
     model: ${MISTRAL_MODEL:mistral-small-latest}
+  cohere:
+    # https://dashboard.cohere.com/api-keys — free trial keys, rate-limited but
+    # generous. Spoken to through its OpenAI-compatibility endpoint.
+    api-key: ${COHERE_API_KEY:}
+    model: ${COHERE_MODEL:command-a-03-2025}
+  huggingface:
+    # https://huggingface.co/settings/tokens — the router endpoint speaks the
+    # OpenAI protocol and proxies many hosted models.
+    api-key: ${HUGGINGFACE_API_KEY:}
+    model: ${HUGGINGFACE_MODEL:meta-llama/Llama-3.3-70B-Instruct}
+  deepseek:
+    # https://platform.deepseek.com — PAID, no free tier. Users can bring a
+    # funded key; nothing is pooled server-side.
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+  pollinations:
+    # Optional key for the image fallback — raises the anonymous rate limit.
+    api-key: ${POLLINATIONS_API_KEY:}
   openrouter:
     # https://openrouter.ai/keys — many models, some free. The free models
     # can't use tools, so this engine is offered as CHAT-ONLY.

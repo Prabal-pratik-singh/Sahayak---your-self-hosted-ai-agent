@@ -20,6 +20,15 @@ class AiErrorClassifierTest {
         assertEquals(AiErrorCategory.QUOTA, AiErrorClassifier.classify(e));
     }
 
+    /** Out of money must behave like out of capacity: fail over, don't dead-end. */
+    @Test
+    void classifiesEmptyBalanceAsQuota() {
+        assertEquals(AiErrorCategory.QUOTA,
+                AiErrorClassifier.classify(new RuntimeException("402 - {\"message\":\"Insufficient Balance\"}")));
+        assertEquals(AiErrorCategory.QUOTA,
+                AiErrorClassifier.classify(new RuntimeException("You exceeded your current quota (insufficient_quota)")));
+    }
+
     @Test
     void classifiesInvalidKeys() {
         assertEquals(AiErrorCategory.INVALID_KEY,

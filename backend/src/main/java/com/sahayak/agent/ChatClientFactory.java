@@ -58,6 +58,15 @@ public class ChatClientFactory {
         // OpenRouter's FREE models mostly reject tool definitions, so it is
         // offered honestly as chat-only (its default model here is a free one).
         put("openrouter", new ProviderSpec("openrouter", "OpenRouter", false, false));
+        // Cohere via its OpenAI-compatibility endpoint; tool calling verified
+        // against the live API before being marked actions-capable.
+        put("cohere", new ProviderSpec("cohere", "Cohere", true, false));
+        // Hugging Face's router speaks the OpenAI shape and proxies many hosted
+        // models; tool calling verified live before marking it actions-capable.
+        put("huggingface", new ProviderSpec("huggingface", "Hugging Face", true, false));
+        // DeepSeek is pay-as-you-go with no free tier — supported for anyone who
+        // brings a funded key, but not pooled as a server engine here.
+        put("deepseek", new ProviderSpec("deepseek", "DeepSeek", true, false));
     }};
 
     public static final List<String> KNOWN_IDS = List.copyOf(SPECS.keySet());
@@ -71,6 +80,9 @@ public class ChatClientFactory {
     private final String cerebrasModel;
     private final String mistralModel;
     private final String openrouterModel;
+    private final String cohereModel;
+    private final String huggingfaceModel;
+    private final String deepseekModel;
 
     public ChatClientFactory(ChatMemory chatMemory,
                              @Value("${spring.ai.anthropic.chat.options.model:claude-sonnet-5}") String anthropicModel,
@@ -79,6 +91,9 @@ public class ChatClientFactory {
                              @Value("${app.groq.model:openai/gpt-oss-120b}") String groqModel,
                              @Value("${app.cerebras.model:llama-3.3-70b}") String cerebrasModel,
                              @Value("${app.mistral.model:mistral-small-latest}") String mistralModel,
+                             @Value("${app.cohere.model:command-a-03-2025}") String cohereModel,
+                             @Value("${app.huggingface.model:meta-llama/Llama-3.3-70B-Instruct}") String huggingfaceModel,
+                             @Value("${app.deepseek.model:deepseek-chat}") String deepseekModel,
                              @Value("${app.openrouter.model:openai/gpt-oss-20b:free}") String openrouterModel) {
         this.memoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
         this.liteMemoryAdvisor = MessageChatMemoryAdvisor.builder(new LiteWindow(chatMemory)).build();
@@ -89,6 +104,9 @@ public class ChatClientFactory {
         this.cerebrasModel = cerebrasModel;
         this.mistralModel = mistralModel;
         this.openrouterModel = openrouterModel;
+        this.cohereModel = cohereModel;
+        this.huggingfaceModel = huggingfaceModel;
+        this.deepseekModel = deepseekModel;
     }
 
     public boolean known(String providerId) {
@@ -121,6 +139,9 @@ public class ChatClientFactory {
             case "cerebras" -> cerebrasModel;
             case "mistral" -> mistralModel;
             case "openrouter" -> openrouterModel;
+            case "cohere" -> cohereModel;
+            case "huggingface" -> huggingfaceModel;
+            case "deepseek" -> deepseekModel;
             default -> "?";
         };
     }
@@ -213,6 +234,10 @@ public class ChatClientFactory {
             case "cerebras" -> openAiStyle(apiKey, "https://api.cerebras.ai", null, cerebrasModel);
             case "mistral" -> openAiStyle(apiKey, "https://api.mistral.ai", null, mistralModel);
             case "openrouter" -> openAiStyle(apiKey, "https://openrouter.ai/api", null, openrouterModel);
+            // non-standard base: Cohere serves the OpenAI shape under /compatibility/v1
+            case "cohere" -> openAiStyle(apiKey, "https://api.cohere.ai/compatibility", null, cohereModel);
+            case "huggingface" -> openAiStyle(apiKey, "https://router.huggingface.co", null, huggingfaceModel);
+            case "deepseek" -> openAiStyle(apiKey, "https://api.deepseek.com", null, deepseekModel);
             default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Unknown AI provider '" + providerId + "'.");
         };

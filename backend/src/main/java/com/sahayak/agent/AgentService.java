@@ -137,7 +137,7 @@ public class AgentService {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
         var chosen = resolveLane(user.id(), provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
-        enforceAllowance(user, resolved);
+        boolean charged = chargeAllowance(user, resolved, false);
         // No "X answered instead" preamble: the brain tag under every reply
         // already names the engine, so a note in the text is noise pretending
         // to be transparency.
@@ -151,6 +151,7 @@ public class AgentService {
             if (resolved.liteTools() && leakedToolCall(reply)) {
                 log.warn("Quick lane leaked a malformed tool call — escalating to the full engine");
                 var heavy = access.resolve(user.id(), null);
+                chargeAllowance(user, heavy, charged);
                 String better = withFlakeRetry(() ->
                         prepare(heavy, voice, user, conversationRef, message, files).call().content());
                 health.recordSuccess(heavy.healthScope());
@@ -172,6 +173,10 @@ public class AgentService {
             var fallback = second.get();
             log.warn("Engine '{}' failed ({}) — failing over to '{}'",
                     resolved.id(), recorded.category(), fallback.id());
+            // The fallback may be a SERVER key even though the first choice was
+            // the user's own. Without this, anyone whose own key ran dry became
+            // an uncapped consumer of the shared pool.
+            chargeAllowance(user, fallback, charged);
 
             try {
                 String reply = withFlakeRetry(() ->
@@ -188,17 +193,34 @@ public class AgentService {
     /**
      * Spends one of the user's daily shared-pool messages, or refuses with a way
      * forward. Free lanes and users on their own key never reach the counter.
+     *
+     * Called again whenever a turn switches engines, because a switch can land
+     * on a SERVER key after starting on the user's own — the hole that let
+     * anyone with an exhausted key drain the shared pool without limit.
+     *
+     * @param alreadyCharged this turn has already spent a message; one user
+     *                       message costs at most one, and nobody gets walled
+     *                       half-way through a turn they already paid for
+     * @return whether a message has now been charged for this turn
      */
-    private void enforceAllowance(AuthenticatedUser user, ProviderAccessService.ResolvedProvider resolved) {
+    private boolean chargeAllowance(AuthenticatedUser user, ProviderAccessService.ResolvedProvider resolved,
+                                    boolean alreadyCharged) {
+        if (alreadyCharged) {
+            return true;
+        }
         if (!usage.enabled() || !resolved.drawsOnServerPool() || usage.exempt(user.email())) {
-            return;
+            return false;
         }
         if (!usage.hasRemaining(user.id())) {
-            log.info("User {} hit the daily shared-pool allowance ({})", user.id(), usage.cap());
+            boolean hasOwnKey = access.optionsFor(user.id()).stream()
+                    .anyMatch(ProviderAccessService.AccessOption::ownKey);
+            log.info("User {} hit the daily shared-pool allowance ({}), ownKey={}",
+                    user.id(), usage.cap(), hasOwnKey);
             throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, usage.wallMessage(resolved.label()));
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, usage.wallMessage(hasOwnKey));
         }
         usage.record(user.id());
+        return true;
     }
 
     private ProviderAccessService.ResolvedProvider resolveLane(Long userId, String provider,
@@ -274,7 +296,7 @@ public class AgentService {
             return new StreamReply(result.brain(), Flux.just(result.reply()));
         }
         var resolved = routeForImages(user.id(), chosen, files);
-        enforceAllowance(user, resolved);
+        boolean charged = chargeAllowance(user, resolved, false);
         // (no vision preamble — the brain tag names the engine that answered)
         Flux<String> stream;
         try {
@@ -313,7 +335,12 @@ public class AgentService {
                     resolved.id(), recorded.category(), fallback.id());
             Flux<String> secondStream;
             try {
+                // same shared-pool charge as the non-streaming path; if they are
+                // out for today this surfaces as the limit message, not a crash
+                chargeAllowance(user, fallback, charged);
                 secondStream = prepare(fallback, voice, user, conversationRef, message, files).stream().content();
+            } catch (org.springframework.web.server.ResponseStatusException walled) {
+                return Flux.error(walled);
             } catch (RuntimeException e2) {
                 return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
             }

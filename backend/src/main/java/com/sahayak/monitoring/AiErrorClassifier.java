@@ -36,7 +36,13 @@ public final class AiErrorClassifier {
             }
             if (m.contains("429") || m.contains("quota") || m.contains("rate limit")
                     || m.contains("rate_limit") || m.contains("resource_exhausted")
-                    || m.contains("too many requests")) {
+                    || m.contains("too many requests")
+                    // out of money reads as out of capacity to the user, and it
+                    // must fail over like one — DeepSeek says "Insufficient
+                    // Balance", OpenAI "insufficient_quota", others "billing".
+                    || m.contains("insufficient balance") || m.contains("insufficient_quota")
+                    || m.contains("insufficient funds") || m.contains("billing")
+                    || m.contains("payment required") || m.contains("402")) {
                 return AiErrorCategory.QUOTA;
             }
             if (m.contains("401") || m.contains("403") || m.contains("api key not valid")

@@ -39,15 +39,18 @@ public class ImageGenerationService {
     private final UserAiKeyService userKeys;
     private final String serverGeminiKey;
     private final String imageModel;
+    private final String pollinationsKey;
 
     public ImageGenerationService(RestClient.Builder restClientBuilder,
                                   UserAiKeyService userKeys,
                                   @Value("${spring.ai.google.genai.api-key:}") String serverGeminiKey,
-                                  @Value("${app.gemini.image-model:gemini-2.5-flash-image}") String imageModel) {
+                                  @Value("${app.gemini.image-model:gemini-2.5-flash-image}") String imageModel,
+                                  @Value("${app.pollinations.api-key:}") String pollinationsKey) {
         this.http = restClientBuilder.build();
         this.userKeys = userKeys;
         this.serverGeminiKey = serverGeminiKey;
         this.imageModel = imageModel;
+        this.pollinationsKey = pollinationsKey;
     }
 
     public GeneratedImage generate(Long userId, String prompt) {
@@ -95,12 +98,21 @@ public class ImageGenerationService {
                 : "Gemini did not return an image. Try rephrasing the description.");
     }
 
-    /** Keyless free engine — works for everyone; the prompt goes to pollinations.ai. */
+    /**
+     * The fallback that carries most image generation, since free Gemini keys
+     * get zero image quota. Works with no key at all; a key simply lifts the
+     * anonymous rate limit, so it stays optional.
+     */
     private GeneratedImage pollinations(String prompt) {
         String encoded = URLEncoder.encode(prompt, StandardCharsets.UTF_8).replace("+", "%20");
         byte[] bytes = http.get()
                 .uri(URI.create("https://image.pollinations.ai/prompt/" + encoded
                         + "?width=1024&height=1024&nologo=true"))
+                .headers(h -> {
+                    if (!pollinationsKey.isBlank()) {
+                        h.setBearerAuth(pollinationsKey);
+                    }
+                })
                 .retrieve()
                 .body(byte[].class);
         if (bytes == null || bytes.length < 1000) {

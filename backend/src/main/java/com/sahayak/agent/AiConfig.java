@@ -47,6 +47,8 @@ public class AiConfig {
                                     @Value("${app.cerebras.api-key:}") String cerebrasKey,
                                     @Value("${app.mistral.api-key:}") String mistralKey,
                                     @Value("${app.openrouter.api-key:}") String openrouterKey,
+                                    @Value("${app.cohere.api-key:}") String cohereKey,
+                                    @Value("${app.huggingface.api-key:}") String huggingfaceKey,
                                     @Value("${app.default-ai:}") String preferredDefault) {
         Map<String, String> serverKeys = new LinkedHashMap<>();
         serverKeys.put("anthropic", anthropicKey);
@@ -57,6 +59,8 @@ public class AiConfig {
         serverKeys.put("cerebras", cerebrasKey);
         serverKeys.put("mistral", mistralKey);
         serverKeys.put("openrouter", openrouterKey);
+        serverKeys.put("cohere", cohereKey);
+        serverKeys.put("huggingface", huggingfaceKey);
 
         var providers = new LinkedHashMap<String, AiModelRegistry.Provider>();
         serverKeys.forEach((id, key) -> {

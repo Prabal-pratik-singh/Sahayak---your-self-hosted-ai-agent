@@ -107,12 +107,22 @@ public class UsageService {
         }
     }
 
-    /** The message a user sees when the allowance runs out — honest, and a way forward. */
-    public String wallMessage(String label) {
-        return "You've used your " + dailyCap + " free messages for today on Sahayak's shared "
-                + label + " key — they reset at midnight. "
-                + "To keep going right now with no limit, add your own free AI key in "
-                + "Settings → AI engine keys. It takes about two minutes, costs nothing, "
+    /**
+     * The message a user sees when the allowance runs out — honest, and a way
+     * forward that fits their situation. Telling someone who already brought a
+     * key to "add your own key" is useless advice they have already taken.
+     */
+    public String wallMessage(boolean hasOwnKey) {
+        if (hasOwnKey) {
+            return "Your own AI key is out of quota for the moment, and you've also used your "
+                    + dailyCap + " shared messages for today (those reset at midnight). Your key will "
+                    + "recover on your provider's own schedule — usually within a day. You can also add "
+                    + "a key for a second engine in Settings → AI engine keys, so one running dry "
+                    + "doesn't stop you.";
+        }
+        return "You've used your " + dailyCap + " free messages for today on Sahayak's shared AI — "
+                + "they reset at midnight. To keep going right now with no limit, add your own free "
+                + "AI key in Settings → AI engine keys. It takes about two minutes, costs nothing, "
                 + "and runs on your own quota instead of the shared one.";
     }
 
