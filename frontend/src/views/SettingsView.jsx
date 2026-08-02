@@ -603,7 +603,10 @@ function AdminStatsCard() {
             <span className="engine-meta">
               <span className={`chip ${e.status === 'ok' ? 'ok' : e.status === 'limited' ? 'warn' : 'bad'}`}>{e.status}</span>
               <small className="hint-inline">
-                {e.requests === 0 ? 'not used yet' : `${e.requests} call${e.requests === 1 ? '' : 's'} · ${e.failures} failed`}
+                {e.requests === 0
+                  ? 'not used yet'
+                  : `${e.requests} call${e.requests === 1 ? '' : 's'} · ${e.failures} failed`
+                    + (e.avgMillis ? ` · ${(e.avgMillis / 1000).toFixed(1)}s avg` : '')}
               </small>
             </span>
             {e.lastError && e.status !== 'ok' && <p className="engine-error">{e.lastError}</p>}

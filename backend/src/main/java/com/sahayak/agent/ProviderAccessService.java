@@ -106,12 +106,14 @@ public class ProviderAccessService {
     private final ChatClientFactory factory;
     private final UserAiKeyService userKeys;
     private final OllamaService ollama;
+    private final com.sahayak.monitoring.ProviderHealthService health;
     private final String serverGroqKey;
     private final String lightModel;
     private volatile ChatClient lightClient; // lazy; benign if two threads race to build it
 
     public ProviderAccessService(AiModelRegistry registry, ChatClientFactory factory, UserAiKeyService userKeys,
                                  OllamaService ollama,
+                                 com.sahayak.monitoring.ProviderHealthService health,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.api-key:}")
                                  String serverGroqKey,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:llama-3.1-8b-instant}")
@@ -120,6 +122,7 @@ public class ProviderAccessService {
         this.factory = factory;
         this.userKeys = userKeys;
         this.ollama = ollama;
+        this.health = health;
         this.serverGroqKey = serverGroqKey;
         this.lightModel = lightModel;
     }
@@ -132,6 +135,9 @@ public class ProviderAccessService {
      * 3. the full default engine for everything else.
      * Escalation on failure rides the existing failover (lane ids "local" and
      * "quick" never appear in optionsFor, so failoverFor picks a full engine).
+     *
+     * The heavy lane picks the best engine available right now rather than
+     * always the same one — see {@link #bestHeavy}.
      */
     public ResolvedProvider resolveAuto(Long userId, String message, boolean hasAttachments) {
         if (!hasAttachments && isSimple(message)) {
@@ -147,7 +153,52 @@ public class ProviderAccessService {
                         true, false, true);
             }
         }
-        return resolve(userId, null);
+        return bestHeavy(userId);
+    }
+
+    /** An engine that hasn't answered yet — ranked mid-pack so it still gets tried. */
+    private static final long UNMEASURED_MS = 2500;
+
+    /**
+     * Auto's heavy lane: the best engine available <em>right now</em>.
+     *
+     * It used to be whichever engine was configured as the default, every time.
+     * With one engine that was fine; with six it meant a rate-limited Groq was
+     * still asked first — the user paid for a doomed call AND the failover
+     * behind it, which is most of the delay people feel. Ranking, in order:
+     *
+     * <ol>
+     *   <li><b>The user's own key</b> — their quota, no shared cost, no daily cap.</li>
+     *   <li><b>Healthy over unhealthy</b> — an engine that just returned "rate
+     *       limited" is skipped instead of being asked again, so the slow path
+     *       is avoided rather than recovered from.</li>
+     *   <li><b>Measured speed</b> — the fastest engine on real replies wins;
+     *       untried engines sit mid-pack so they still get sampled.</li>
+     * </ol>
+     *
+     * Load-spreading falls out of this for free: whichever engine hits its limit
+     * drops out of first place until it recovers, so traffic moves across the
+     * pool instead of draining one key.
+     */
+    private ResolvedProvider bestHeavy(Long userId) {
+        List<AccessOption> usable = optionsFor(userId).stream()
+                .filter(AccessOption::toolCapable)
+                .toList();
+        if (usable.isEmpty()) {
+            return resolve(userId, null); // nothing tool-capable — keep old behaviour
+        }
+        AccessOption best = usable.stream()
+                .min(java.util.Comparator
+                        .comparing((AccessOption o) -> !o.ownKey())
+                        .thenComparing(o -> !health.usable(scopeOf(o, userId)))
+                        .thenComparingLong(o -> health.avgMillis(scopeOf(o, userId), UNMEASURED_MS)))
+                .orElseThrow();
+        return resolve(userId, best.id());
+    }
+
+    /** Health is tracked per KEY: the server's own scope, or "id:uN" for a user's. */
+    private static String scopeOf(AccessOption option, Long userId) {
+        return option.ownKey() ? option.id() + ":u" + userId : option.id();
     }
 
     static boolean isSimple(String message) {

@@ -25,7 +25,7 @@ public class ProviderHealthService {
     }
 
     public record HealthSnapshot(long totalRequests, long totalFailures, int consecutiveFailures,
-                                 ErrorInfo lastError, String lastSuccessAt) {
+                                 ErrorInfo lastError, String lastSuccessAt, long avgMillis) {
     }
 
     /**
@@ -55,15 +55,46 @@ public class ProviderHealthService {
         final AtomicInteger consecutive = new AtomicInteger();
         volatile ErrorInfo lastError;
         volatile String lastSuccessAt;
+        /** Rolling average reply time; 0 until this engine has answered once. */
+        volatile long avgMillis;
     }
 
     private final ConcurrentHashMap<String, Stats> byProvider = new ConcurrentHashMap<>();
 
     public void recordSuccess(String providerId) {
+        recordSuccess(providerId, 0);
+    }
+
+    /**
+     * @param millis how long the reply took, or 0 if not measured. Smoothed
+     *               into a rolling average so one slow call doesn't relegate an
+     *               engine, and one fast call doesn't promote it.
+     */
+    public void recordSuccess(String providerId, long millis) {
         Stats stats = statsFor(providerId);
         stats.total.increment();
         stats.consecutive.set(0);
         stats.lastSuccessAt = LocalDateTime.now().toString();
+        if (millis > 0) {
+            long previous = stats.avgMillis;
+            stats.avgMillis = previous == 0 ? millis : Math.round(previous * 0.7 + millis * 0.3);
+        }
+    }
+
+    /** True when this engine answered last time — i.e. worth trying first. */
+    public boolean usable(String scope) {
+        Stats s = byProvider.get(scope);
+        return s == null || "ok".equals(statusOf(snapshotOf(s)));
+    }
+
+    /**
+     * Measured average reply time, or {@code unmeasured} when this engine hasn't
+     * answered yet — so a newly added engine still gets sampled instead of being
+     * ranked last forever.
+     */
+    public long avgMillis(String scope, long unmeasured) {
+        Stats stats = byProvider.get(scope);
+        return stats == null || stats.avgMillis == 0 ? unmeasured : stats.avgMillis;
     }
 
     /**
@@ -102,9 +133,13 @@ public class ProviderHealthService {
 
     public Map<String, HealthSnapshot> snapshot() {
         Map<String, HealthSnapshot> out = new ConcurrentHashMap<>();
-        byProvider.forEach((id, s) -> out.put(id, new HealthSnapshot(
-                s.total.sum(), s.failures.sum(), s.consecutive.get(), s.lastError, s.lastSuccessAt)));
+        byProvider.forEach((id, s) -> out.put(id, snapshotOf(s)));
         return out;
+    }
+
+    private static HealthSnapshot snapshotOf(Stats s) {
+        return new HealthSnapshot(s.total.sum(), s.failures.sum(), s.consecutive.get(),
+                s.lastError, s.lastSuccessAt, s.avgMillis);
     }
 
     private Stats statsFor(String providerId) {

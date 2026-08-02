@@ -142,6 +142,7 @@ public class AgentService {
         // already names the engine, so a note in the text is noise pretending
         // to be transparency.
         try {
+            long startedAt = System.currentTimeMillis(); // feeds the router's speed ranking
             String reply = withFlakeRetry(() ->
                     prepare(resolved, voice, user, conversationRef, message, files).call().content());
             // Small models sometimes LEAK a malformed tool call as plain text
@@ -157,7 +158,7 @@ public class AgentService {
                 health.recordSuccess(heavy.healthScope());
                 return new AgentReply(better, brainLabel(heavy));
             }
-            health.recordSuccess(resolved.healthScope());
+            health.recordSuccess(resolved.healthScope(), System.currentTimeMillis() - startedAt);
             return new AgentReply(reply, brainLabel(resolved));
         } catch (RuntimeException e) {
             // Record the failure either way; then, if this is the kind of
@@ -298,6 +299,7 @@ public class AgentService {
         var resolved = routeForImages(user.id(), chosen, files);
         boolean charged = chargeAllowance(user, resolved, false);
         // (no vision preamble — the brain tag names the engine that answered)
+        long streamStartedAt = System.currentTimeMillis();
         Flux<String> stream;
         try {
             stream = prepare(resolved, voice, user, conversationRef, message, files).stream().content();
@@ -314,7 +316,8 @@ public class AgentService {
                         .filter(e -> !emitted.get()
                                 && AiErrorClassifier.classify(e) == AiErrorCategory.TOOL_CALL_FLAKE)
                         .doBeforeRetry(s -> log.info("Model fumbled a tool call — retrying the stream once")))
-                .doOnComplete(() -> health.recordSuccess(resolved.healthScope()))
+                .doOnComplete(() -> health.recordSuccess(resolved.healthScope(),
+                        System.currentTimeMillis() - streamStartedAt))
                 // records the failure AND wraps it as a classified ProviderException
                 .onErrorMap(e -> health.failure(resolved.healthScope(), resolved.label(), e));
 

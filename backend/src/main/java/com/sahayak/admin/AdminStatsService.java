@@ -30,7 +30,7 @@ public class AdminStatsService {
     }
 
     public record EngineStat(String id, String label, String model, String status,
-                             long requests, long failures, String lastError) {
+                             long requests, long failures, long avgMillis, String lastError) {
     }
 
     public record FeatureStat(String kind, long count) {
@@ -150,6 +150,7 @@ public class AdminStatsService {
                     ProviderHealthService.statusOf(s),
                     s == null ? 0 : s.totalRequests(),
                     s == null ? 0 : s.totalFailures(),
+                    s == null ? 0 : s.avgMillis(),
                     s == null || s.lastError() == null ? null : s.lastError().message()));
         }
         return out;
