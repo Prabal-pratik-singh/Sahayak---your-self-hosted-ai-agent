@@ -716,6 +716,14 @@ kbd {
      this the message box sits underneath the keyboard — worst in in-app
      browsers like Instagram's, which ignore the viewport meta hint. */
   height: var(--app-height, 100dvh);
+  /* Pinned, not in page flow: an in-app browser that reveals a focused field
+     by SCROLLING the page would otherwise slide the composer off-screen, and
+     no height alone can prevent that. --app-top follows visualViewport so the
+     shell stays over whatever is actually visible. */
+  position: fixed;
+  top: var(--app-top, 0px);
+  left: 0;
+  right: 0;
   display: flex;
 }
 
@@ -3427,10 +3435,6 @@ kbd {
 
 /* ---- moving holo-grid floor behind everything ---- */
 
-.app {
-  position: relative;
-}
-
 .app::before {
   content: '';
   position: fixed;
@@ -4660,6 +4664,17 @@ kbd {
 
 .key-oauth .hint {
   margin: 0;
+}
+
+/* ---- refresh button ---- */
+.top-refresh.spinning svg {
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* native selects render as white system widgets (the Voice-language

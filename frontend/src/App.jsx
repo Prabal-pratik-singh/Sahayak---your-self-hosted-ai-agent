@@ -147,6 +147,11 @@ export default function App() {
     api('/models').then(setModels).catch(() => {})
   }, [])
 
+  /** Reload everything on screen without a page reload — keeps the open chat. */
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refreshConversations(), refreshTasks(), refreshHealth(), refreshModels()])
+  }, [refreshConversations, refreshTasks, refreshHealth, refreshModels])
+
   /**
    * Keep the app exactly as tall as the visible area.
    *
@@ -159,12 +164,22 @@ export default function App() {
   useEffect(() => {
     const vv = window.visualViewport
     if (!vv) return undefined
+    const root = document.documentElement
     const apply = () => {
-      document.documentElement.style.setProperty('--app-height', `${Math.round(vv.height)}px`)
+      root.style.setProperty('--app-height', `${Math.round(vv.height)}px`)
+      // offsetTop matters as much as height: in-app browsers (Instagram) often
+      // keep the page full-height and SCROLL it instead of resizing, which
+      // slides the composer out of sight. Following the offset pins the shell
+      // to whatever part of the page is actually visible.
+      root.style.setProperty('--app-top', `${Math.round(vv.offsetTop)}px`)
     }
     apply()
     vv.addEventListener('resize', apply)
-    return () => vv.removeEventListener('resize', apply)
+    vv.addEventListener('scroll', apply)
+    return () => {
+      vv.removeEventListener('resize', apply)
+      vv.removeEventListener('scroll', apply)
+    }
   }, [])
 
   useEffect(() => {
@@ -271,6 +286,7 @@ export default function App() {
     refreshTasks,
     models,
     refreshModels,
+    refreshAll,
     providerHealth,
     refreshHealth,
     sysInfo,

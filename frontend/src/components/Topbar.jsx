@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { speechSupported } from '../hooks/useSpeech.js'
-import { BellIcon, MenuIcon, MicIcon, MoonIcon, SearchIcon, SparkIcon, SunIcon } from './Icons.jsx'
+import { BellIcon, MenuIcon, MicIcon, MoonIcon, RestartIcon, SearchIcon, SparkIcon, SunIcon } from './Icons.jsx'
 
 const TITLES = {
   home: ['', 'How can I assist you today?'],
@@ -42,9 +42,10 @@ const STATUS_LABELS = {
 }
 
 export default function Topbar() {
-  const { view, user, online, tasks, settings, models, providerHealth, refreshHealth, setPaletteOpen, setVoiceOpen, setSidebarOpen, nav } = useApp()
+  const { view, user, online, tasks, settings, models, providerHealth, refreshHealth, refreshAll, toast, setPaletteOpen, setVoiceOpen, setSidebarOpen, nav } = useApp()
   const [bellOpen, setBellOpen] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
   const [seenAt, setSeenAt] = useState(() => localStorage.getItem(SEEN_KEY) || '')
   const bellRef = useRef(null)
   const aiRef = useRef(null)
@@ -79,6 +80,21 @@ export default function Topbar() {
   }, [])
 
   const nextTheme = settings.theme === 'light' ? 'dark' : 'light'
+
+  const doRefresh = async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      // hold the spin briefly: an instant refresh otherwise looks like the tap
+      // did nothing at all
+      await Promise.all([refreshAll(), new Promise((r) => setTimeout(r, 550))])
+      toast('Refreshed.')
+    } catch {
+      toast('Could not refresh — check your connection.', 'error')
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   return (
     <header className="topbar">
@@ -119,6 +135,15 @@ export default function Topbar() {
             </select>
           </label>
         )}
+
+        <button
+          className={`icon-btn top-refresh ${refreshing ? 'spinning' : ''}`}
+          title="Refresh"
+          aria-label="Refresh everything"
+          onClick={doRefresh}
+        >
+          <RestartIcon />
+        </button>
 
         <button className="search-pill" onClick={() => setPaletteOpen(true)}>
           <SearchIcon />

@@ -390,10 +390,16 @@ export default function ChatView() {
   )
 
   const onKeyDown = (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault()
-      send()
-    }
+    if (e.key !== 'Enter' || e.shiftKey) return
+    // Mid-composition (Hindi and other IME keyboards): Enter is picking a
+    // candidate word, not finishing the message.
+    if (e.nativeEvent?.isComposing) return
+    // On a phone the return key is the ONLY way to start a new line — there is
+    // no Shift to hold — so Enter must insert one, not send. Sending is the
+    // send button's job there. On a real keyboard, Enter still sends.
+    if (window.matchMedia?.('(hover: none)').matches) return
+    e.preventDefault()
+    send()
   }
 
   const empty = messages.length === 0 && !loadingHistory
