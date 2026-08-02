@@ -168,6 +168,26 @@ export default function ChatView() {
     }
   }, [prefill, setPrefill, prefillFiles, setPrefillFiles]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * Grow the box to fit what's been typed.
+   *
+   * It was a fixed one-line field, so anything longer than a line scrolled out
+   * of sight and you couldn't see what you'd already written — painful on a
+   * phone, where messages are thumbed in slowly. Height is reset to auto first
+   * so the box also SHRINKS again after sending or deleting; the CSS max-height
+   * caps it and takes over with a scrollbar beyond that.
+   */
+  useEffect(() => {
+    const box = inputRef.current
+    if (!box) return
+    box.style.height = 'auto'
+    // scrollHeight measures the CONTENT box, but the element is sized
+    // border-box — so setting height to it leaves the content 2px (the
+    // borders) short and the field scrolls by a hair even when it looks full.
+    const borders = box.offsetHeight - box.clientHeight
+    box.style.height = `${box.scrollHeight + borders}px`
+  }, [input])
+
   // Autoscroll only while the user is near the bottom.
   const onScroll = () => {
     const el = scrollRef.current

@@ -711,6 +711,11 @@ kbd {
 .app {
   height: 100vh; /* fallback */
   height: 100dvh; /* tracks mobile browser chrome so the pinned footer stays on-screen */
+  /* --app-height is the VISIBLE height, set from visualViewport in App.jsx.
+     When the keyboard opens, dvh still reports the whole screen, so without
+     this the message box sits underneath the keyboard — worst in in-app
+     browsers like Instagram's, which ignore the viewport meta hint. */
+  height: var(--app-height, 100dvh);
   display: flex;
 }
 
@@ -4657,59 +4662,6 @@ kbd {
   margin: 0;
 }
 
-/* ---- refresh button ---- */
-.top-refresh.spinning svg {
-  animation: spin 0.7s linear infinite;
-}
-
-/* ---- swipe-down-to-refresh indicator ---- */
-.pull-hint {
-  position: absolute;
-  top: -6px;
-  left: 50%;
-  margin-left: -19px;
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--stroke-strong);
-  background: var(--bg2);
-  color: var(--muted);
-  box-shadow: var(--shadow-sm);
-  z-index: 15; /* under the topbar (20), so it slides out from behind it */
-  pointer-events: none;
-  opacity: 0;
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), opacity 0.2s, color 0.2s, border-color 0.2s;
-}
-
-/* pulled far enough — releasing now will refresh */
-.pull-hint.ready {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.pull-hint.spinning {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-
-.pull-hint.spinning svg {
-  animation: spin 0.7s linear infinite;
-}
-
-/* while the finger is down the indicator must track it exactly — a transform
-   transition here would make it lag behind the touch */
-.pull-hint.dragging {
-  transition: opacity 0.12s, color 0.2s, border-color 0.2s;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* native selects render as white system widgets (the Voice-language
    picker was white-on-white) — give every select inside a card the
    app's own dark chrome. Topbar/composer selects have their own look. */
@@ -4816,12 +4768,31 @@ kbd {
     gap: 8px;
   }
 
+  /* On a phone the four buttons (attach, mic, speaker, send) took 186px of a
+     370px row and left the text field 156px — about eighteen characters a
+     line, which is why long messages felt unreadable while typing. Give the
+     text its own full-width line and let the buttons sit underneath it. */
   .composer-row {
     gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .composer-row textarea {
+    order: -1;
+    flex: 1 0 100%;
+  }
+
+  /* send stays on the right of the button row, where the thumb expects it */
+  .composer-row .btn.send {
+    margin-left: auto;
   }
 
   .composer textarea {
     min-height: 44px;
+    /* Grow to ~7 lines, but never eat more than 40% of what's actually
+       visible — so with the keyboard open the box shrinks too instead of
+       squeezing the conversation off the screen. */
+    max-height: min(180px, calc(var(--app-height, 100dvh) * 0.4));
     padding: 11px 13px;
   }
 
