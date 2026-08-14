@@ -158,6 +158,27 @@ public class AgentService {
                 health.recordSuccess(heavy.healthScope());
                 return new AgentReply(better, brainLabel(heavy));
             }
+            // An engine can finish "successfully" and say NOTHING. Gemini does
+            // it reliably after generating an image: the picture is made, the
+            // model returns empty text, and the user is handed a blank bubble
+            // with no clue anything happened. Treat silence as a failure and
+            // let another engine answer.
+            if (isBlank(reply)) {
+                log.warn("Engine '{}' returned an empty reply — trying another engine", resolved.id());
+                var second = access.failoverFor(user.id(), resolved.id(), hasImages(files));
+                if (second.isPresent()) {
+                    var other = second.get();
+                    chargeAllowance(user, other, charged);
+                    String retry = withFlakeRetry(() ->
+                            prepare(other, voice, user, conversationRef, message, files).call().content());
+                    if (!isBlank(retry)) {
+                        health.recordSuccess(other.healthScope());
+                        return new AgentReply(retry, brainLabel(other));
+                    }
+                }
+                return new AgentReply("I couldn't put that into words just now — please send it again.",
+                        brainLabel(resolved));
+            }
             health.recordSuccess(resolved.healthScope(), System.currentTimeMillis() - startedAt);
             return new AgentReply(reply, brainLabel(resolved));
         } catch (RuntimeException e) {
@@ -239,6 +260,11 @@ public class AgentService {
         return resolved.model() == null || resolved.model().isBlank()
                 ? resolved.label()
                 : resolved.label() + " · " + resolved.model();
+    }
+
+    /** No answer at all — null, empty, or nothing but whitespace. */
+    private static boolean isBlank(String reply) {
+        return reply == null || reply.isBlank();
     }
 
     /** A small model's tool call that leaked into the text instead of being executed. */
@@ -351,7 +377,11 @@ public class AgentService {
                             .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
                             .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
         });
-        Flux<String> finalStream = withFailover;
+        // Same silence problem as the non-streaming path: a stream can complete
+        // without ever emitting a token, leaving an empty bubble on screen.
+        // Say something rather than nothing.
+        Flux<String> finalStream = withFailover
+                .switchIfEmpty(Flux.just("I couldn't put that into words just now — please send it again."));
         return new StreamReply(brainLabel(resolved), finalStream);
     }
 
