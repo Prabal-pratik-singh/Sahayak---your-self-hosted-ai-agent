@@ -79,6 +79,37 @@ class ProviderRoutingTest {
         fullEngine("how many commits do I have");
     }
 
+    /**
+     * The regression that forced the allowlist rewrite: naming a topic with no
+     * question word, a typo, or a Hinglish phrasing used to slip past the
+     * keyword denylist and land on the 3B brain, which answered in two vague
+     * lines. Unrecognised messages must default HEAVY.
+     */
+    @Test
+    void topicsWithoutQuestionWordsStillEscalate() {
+        fullEngine("spring boot");
+        fullEngine("tel me abut spring boot");      // typo
+        fullEngine("spring boot roadmap");
+        fullEngine("spring boot interview questions");
+        fullEngine("spring boot ke bare me batao"); // Hinglish
+        fullEngine("teach me spring boot");
+    }
+
+    @Test
+    void strungTogetherChitChatStaysLocal() {
+        tiny("ok thanks");
+        tiny("thank you so much bro");
+        tiny("good morning sahayak");
+        tiny("ok bye, take care!");
+    }
+
+    /** A greeting glued to a real request is a real request. */
+    @Test
+    void chitChatWithARealQuestionAttachedEscalates() {
+        fullEngine("hi, what is spring boot");
+        fullEngine("ok cancel the task");
+    }
+
     @Test
     void longMessagesAreNeverSimple() {
         fullEngine("a".repeat(400));

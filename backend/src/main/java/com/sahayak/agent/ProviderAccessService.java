@@ -54,9 +54,11 @@ public class ProviderAccessService {
     /** The free local-brain lane — never billed to anyone, never metered. */
     public static final String LOCAL_ID = "local";
 
-    // Clearly-simple messages go to the quick lane. Anything smelling of
-    // actions, code or real reasoning gets the full engine — when unsure,
-    // route heavy: a wasted big-model call beats a dumb answer.
+    // Safety veto, checked before anything else: a message touching actions,
+    // code, feelings or facts must NEVER ride a small lane — even one that
+    // also looks like chit-chat ("how are you holding up since the funeral").
+    // This list no longer does the routing (see CHIT_CHAT below); it only
+    // guards that floor.
     private static final java.util.regex.Pattern NEEDS_MUSCLE = java.util.regex.Pattern.compile(
             "\\b(post|schedule|remind|reminder|email|mail|send|calendar|event|meeting|invite"
                     + "|issue|repo|github|commit|commits|branch|linkedin|telegram|slack|discord|gmail"
@@ -84,22 +86,51 @@ public class ProviderAccessService {
             java.util.regex.Pattern.CASE_INSENSITIVE);
     private static final int SIMPLE_MAX_CHARS = 220;
 
-    // Question-shaped messages need real answers (usually via searchWeb), and
-    // small models can't be trusted to FORMAT tool calls — they leak junk like
-    // "function=searchWeb>{...}" as text. So questions always go heavy; the
-    // quick lane keeps only greetings/chit-chat, which it is actually good at.
-    private static final java.util.regex.Pattern QUESTION_SHAPED = java.util.regex.Pattern.compile(
-            // question words count anywhere; helper verbs (is/are/can/...) only
-            // when the message STARTS with them — "you are awesome" is not a question
-            "\\?|\\b(what|who|whom|whose|when|where|why|how|which|tell me"
-                    + "|kya|kaun|kab|kaha|kyu|kyon|kaise)\\b"
-                    + "|^(is|are|was|were|does|do|did|can|could|should|would|will)\\b",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
-
-    // …but purely social questions are still chit-chat — keep them free.
-    private static final java.util.regex.Pattern SOCIAL_TALK = java.util.regex.Pattern.compile(
-            "\\b(how are you|how r u|how is it going|how's it going|what's up|whats up|wassup"
-                    + "|how was your|kaise ho|kya haal|sab thik)\\b",
+    // The small lanes take ONLY what this allowlist positively recognises as
+    // chit-chat: greetings, thanks, acknowledgements, goodbyes and social
+    // questions — alone or strung together ("ok thanks bye!"), padded with
+    // any punctuation and emoji. Everything unrecognised goes to the FULL
+    // engine.
+    //
+    // It used to be the other way round: everything stayed small unless the
+    // NEEDS_MUSCLE denylist caught it, and real topics kept slipping through —
+    // "spring boot roadmap", the typo'd "tel me abut spring boot", Hinglish
+    // "spring boot ke bare me batao" all landed on the 3B brain and got two
+    // vague lines back. No denylist can enumerate every topic in every
+    // spelling; an allowlist CAN enumerate hello and thanks. The worst
+    // misroute is now a greeting costing one big-engine call — never a real
+    // question getting a toy answer.
+    private static final String CHIT_CHAT_WORDS =
+            // social questions — the one kind of question the small lane is
+            // actually good at, so they stay free
+            "how are you doing|how are you|how r u|how are u|how is it going|how's it going"
+                    + "|hows it going|how do you do|how was your|what's up|whats up|wassup|sup"
+                    + "|kaise ho|kaise hain|kya haal|kya chal raha|sab thik|sab theek"
+                    // greetings
+                    + "|good (morning|afternoon|evening|night|day)|hi+|hey+|heya|hello+|helo"
+                    + "|yo+|namaste|namaskar|salaam|hola|gm|gn|morning|evening"
+                    // thanks & you're-welcome
+                    + "|thank you|thank u|thanks+|thanku|thankyou|thnx|thx|tysm|ty"
+                    + "|dhanyawad|dhanyavad|shukriya|welcome"
+                    // goodbyes
+                    + "|bye+|goodbye|good bye|tata|cya|see you|see ya|take care|alvida"
+                    // acknowledgements & reactions
+                    + "|ok+|okay+|ohk|k+|fine|cool+|nice+|great+|awesome|perfect|good|sure|done"
+                    + "|yes+|yep+|yeah+|ya|haan+|han|ha+|no+|nope|nah+|hm+|oh+|wow+|oho+"
+                    + "|acha+|accha+|achha+|thik|theek|hai|sahi|right|got it"
+                    // laughter
+                    + "|lol+|lmao+|rofl|haha+|hehe+|hihi+"
+                    // harmless tag-alongs ("thanks a lot bro", "hello there")
+                    + "|you|u|ur|there|bro+|bhai+|bhaiya|yaar+|dost|buddy|dude|man|sir|madam|ji"
+                    + "|dear|friend|sahayak|guys|everyone|all|again|so|much|very|a|lot"
+                    + "|pls|please|too|day|week|weekend";
+    // Whitespace, punctuation, symbols/emoji, combining marks, format chars
+    // (ZWJ etc.) — allowed around and between the words, never instead of them.
+    private static final String CHIT_CHAT_FLUFF = "[\\s\\p{P}\\p{S}\\p{M}\\p{Cf}]";
+    private static final java.util.regex.Pattern CHIT_CHAT = java.util.regex.Pattern.compile(
+            CHIT_CHAT_FLUFF + "*(?:" + CHIT_CHAT_WORDS + ")"
+                    + "(?:" + CHIT_CHAT_FLUFF + "+(?:" + CHIT_CHAT_WORDS + ")){0,5}"
+                    + CHIT_CHAT_FLUFF + "*",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     private final AiModelRegistry registry;
@@ -206,13 +237,15 @@ public class ProviderAccessService {
             return false;
         }
         String text = message.strip();
+        // Length first (regex cost), then the muscle veto — it outranks even
+        // an allowlist hit, so nothing distress- or action-shaped ever
+        // reaches a small model.
         if (text.length() > SIMPLE_MAX_CHARS || NEEDS_MUSCLE.matcher(text).find()) {
             return false;
         }
-        if (SOCIAL_TALK.matcher(text).find()) {
-            return true; // "how are you?" stays free
-        }
-        return !QUESTION_SHAPED.matcher(text).find();
+        // matches(), not find(): the WHOLE message must be chit-chat.
+        // "hi, what is spring boot" contains a greeting but is not one.
+        return CHIT_CHAT.matcher(text).matches();
     }
 
     public List<AccessOption> optionsFor(Long userId) {
