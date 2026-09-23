@@ -4,9 +4,9 @@ import { api } from '../api.js'
 import { speechSupported } from '../hooks/useSpeech.js'
 
 const ACCENTS = [
+  { id: 'amber', label: 'Amber' },
   { id: 'cyberpunk', label: 'Cyberpunk' },
   { id: 'cyan', label: 'Cyan' },
-  { id: 'amber', label: 'Amber' },
   { id: 'violet', label: 'Violet' },
 ]
 

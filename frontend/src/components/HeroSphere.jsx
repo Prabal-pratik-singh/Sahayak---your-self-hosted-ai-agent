@@ -5,22 +5,33 @@ import * as THREE from 'three'
 // globe wired with connecting lines, tilted orbit rings, a drifting particle
 // field, a rising light beam and a soft radial bloom.
 //
-// COLOR: everything is tinted from the ONE source of truth — the --accent CSS
-// custom property that also themes the rest of the UI (driven by the Settings
-// accent picker via data-accent on <html>). Textures are white/greyscale so
-// material.color fully controls the hue; on an accent change the whole sphere
-// eases to the new colour (no hard cut). Glow strength is nudged by the
-// accent's luminance so darker accents (violet, deep blue) still read rich.
+// COLOR: two CSS custom properties, read live from <html> (driven by the
+// Settings accent picker via data-accent): --sphere-1 tints the globe itself
+// (dots, wires, particles) and --sphere-2 what surrounds it (halo, beam,
+// orbit rings). Both default to --accent, so the sphere normally matches the
+// UI — Cyberpunk overrides them to hot magenta, so the sphere carries the
+// theme's identity while the controls stay cyan. Textures are white/greyscale
+// so material.color fully controls the hue; on an accent change both colours
+// ease to their new values (no hard cut). Glow strength is nudged by the halo
+// colour's luminance so darker hues still read rich.
 //
 // Self-contained: owns its renderer, disposes everything on unmount, pauses
 // when the tab is hidden, caps DPR, and renders one static (correctly-coloured)
 // frame under prefers-reduced-motion.
 
-/** Read the live accent colour from the same CSS variable that themes the UI. */
+function cssColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
+/** The globe colour: --sphere-1, falling back to the accent that themes the UI. */
 function readAccent() {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
-  const color = new THREE.Color(raw || '#38cffb')
-  return color
+  return new THREE.Color(cssColor('--sphere-1') || cssColor('--accent') || '#38cffb')
+}
+
+/** The surround colour (halo, beam, rings): --sphere-2, falling back to the globe colour. */
+function readAccent2() {
+  const raw = cssColor('--sphere-2')
+  return raw ? new THREE.Color(raw) : readAccent()
 }
 
 /** Perceived luminance (0..1) of a THREE.Color, in sRGB terms. */
@@ -127,24 +138,26 @@ export default function HeroSphere({ accent }) {
     const beamTex = track(makeBeamTexture())
     const glowTex = track(makeGlowTexture())
 
-    // ---- colour state (the single source of truth = --accent) ----
+    // ---- colour state (globe = --accent, surround = --sphere-2) ----
     const WHITE = new THREE.Color(1, 1, 1)
-    const cur = readAccent() // base hue, eased
+    const cur = readAccent() // globe hue, eased
     const curSoft = cur.clone().lerp(WHITE, 0.45) // brighter node cores
+    const cur2 = readAccent2() // halo / beam / rings hue, eased
     const target = cur.clone()
     const targetSoft = curSoft.clone()
+    const target2 = cur2.clone()
     let curGlow = 1
     let targetGlow = 1
 
     // ---- radial bloom behind everything ----
-    const glowMat = track(new THREE.SpriteMaterial({ map: glowTex, color: cur.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9 }))
+    const glowMat = track(new THREE.SpriteMaterial({ map: glowTex, color: cur2.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.9 }))
     const glow = new THREE.Sprite(glowMat)
     glow.scale.set(6.5, 6.5, 1)
     glow.position.z = -1.4
     scene.add(glow)
 
     // ---- light beam rising from the base ----
-    const beamMat = track(new THREE.MeshBasicMaterial({ map: beamTex, color: cur.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.8 }))
+    const beamMat = track(new THREE.MeshBasicMaterial({ map: beamTex, color: cur2.clone(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.8 }))
     const beam = new THREE.Mesh(track(new THREE.PlaneGeometry(0.7, 3.2)), beamMat)
     beam.position.set(0, 0.5, -0.15)
     scene.add(beam)
@@ -205,7 +218,7 @@ export default function HeroSphere({ accent }) {
     ]
     ringDefs.forEach((d) => {
       const geo = track(new THREE.TorusGeometry(d.r, 0.006, 12, 140))
-      const mat = track(new THREE.MeshBasicMaterial({ color: cur.clone(), transparent: true, opacity: d.op, blending: THREE.AdditiveBlending, depthWrite: false }))
+      const mat = track(new THREE.MeshBasicMaterial({ color: cur2.clone(), transparent: true, opacity: d.op, blending: THREE.AdditiveBlending, depthWrite: false }))
       const ring = new THREE.Mesh(geo, mat)
       ring.rotation.set(...d.tilt)
       ring.userData = { speed: d.speed, baseOp: d.op }
@@ -233,25 +246,27 @@ export default function HeroSphere({ accent }) {
 
     globe.rotation.z = 0.18
 
-    // recompute the eased targets from the live --accent value
+    // recompute the eased targets from the live --accent / --sphere-2 values
     const refreshTarget = () => {
       const a = readAccent()
+      const b = readAccent2()
       target.copy(a)
       targetSoft.copy(a).lerp(WHITE, 0.45)
-      // darker accents get a little more bloom so they read as rich, not dim
-      targetGlow = THREE.MathUtils.clamp(1 + (0.5 - luminance(a)) * 0.9, 0.8, 1.6)
+      target2.copy(b)
+      // a darker halo colour gets a little more bloom so it reads as rich, not dim
+      targetGlow = THREE.MathUtils.clamp(1 + (0.5 - luminance(b)) * 0.9, 0.8, 1.6)
     }
     refreshTarget()
     curGlow = targetGlow
 
-    // apply the CURRENT (eased) colour to every material
+    // apply the CURRENT (eased) colours to every material
     const paint = () => {
       lineMat.color.copy(cur)
-      ringMats.forEach((m) => m.color.copy(cur))
-      beamMat.color.copy(cur)
       pMat.color.copy(cur)
-      glowMat.color.copy(cur)
       nodeMat.color.copy(curSoft)
+      ringMats.forEach((m) => m.color.copy(cur2))
+      beamMat.color.copy(cur2)
+      glowMat.color.copy(cur2)
     }
     paint()
 
@@ -261,6 +276,7 @@ export default function HeroSphere({ accent }) {
       if (reduceMotion) {
         cur.copy(target)
         curSoft.copy(targetSoft)
+        cur2.copy(target2)
         curGlow = targetGlow
         paint()
         renderer.render(scene, camera)
@@ -272,9 +288,10 @@ export default function HeroSphere({ accent }) {
 
     const renderFrame = () => {
       const t = clock.getElapsedTime()
-      // ease colour toward target (~0.5s to settle at 60fps)
+      // ease colours toward their targets (~0.5s to settle at 60fps)
       cur.lerp(target, 0.08)
       curSoft.lerp(targetSoft, 0.08)
+      cur2.lerp(target2, 0.08)
       curGlow += (targetGlow - curGlow) * 0.08
       paint()
 

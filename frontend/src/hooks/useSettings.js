@@ -7,7 +7,7 @@ const KEY = 'sahayak_settings'
 
 const DEFAULTS = {
   theme: 'dark', // 'dark' | 'light' | 'system'
-  accent: 'cyberpunk', // 'cyberpunk' | 'cyan' | 'amber' | 'violet'
+  accent: 'amber', // 'amber' | 'cyberpunk' | 'cyan' | 'violet'
   wakeWord: '', // empty = respond to everything; set a word for Jarvis-style gating
   voiceReplies: false,
   // Speech-recognition language. en-IN understands Indian-accented English far
@@ -56,6 +56,12 @@ function load() {
       stored._v9 = true
     }
     if (stored.accent === 'darkblue') stored.accent = 'cyberpunk'
+    // v0.10.1: amber is the signature look now. Same deal — switch once,
+    // then whatever the user picks sticks.
+    if (!stored._v10) {
+      stored.accent = 'amber'
+      stored._v10 = true
+    }
     return { ...DEFAULTS, ...stored }
   } catch {
     return { ...DEFAULTS }

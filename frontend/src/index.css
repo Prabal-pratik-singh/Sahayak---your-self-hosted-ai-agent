@@ -52,6 +52,11 @@
   --nebula-1: #4cc9f0;
   --nebula-2: #8b5cf6;
   --nebula-3: #ff6bd6;
+  /* The dashboard sphere: globe (--sphere-1) and its surround — halo, beam,
+     rings (--sphere-2). Both follow the accent, except where a theme wants the
+     sphere to carry its own identity (cyberpunk: neon purple). */
+  --sphere-1: var(--accent);
+  --sphere-2: var(--accent);
 }
 
 [data-theme='light'] {
@@ -112,14 +117,19 @@
   --accent-2: #ff2a6d;
   --accent-ink: #0a0417;
   --ok: #fcee0a;
-  /* the portfolio's sky: near-black, deep indigo glow low-right, violet whisper */
-  --bg0: #04061a;
-  --bg1: #0a0d26;
-  --bg2: #121738;
-  --bg-glow: #171d48;
+  /* the portfolio's cyber sky: near-black with a purple-red glow low-right;
+     the nebula trio is its exact one — cyan, hot red (the big top-left
+     cloud), acid yellow — so red bleeds through the whole scene */
+  --bg0: #06051a;
+  --bg1: #0c0a26;
+  --bg2: #17123a;
+  --bg-glow: #2a1544;
   --nebula-1: #00e5ff;
-  --nebula-2: #8b5cf6;
-  --nebula-3: #ff2a6d;
+  --nebula-2: #ff2a6d;
+  --nebula-3: #fcee0a;
+  /* the sphere goes hot magenta (no other theme owns it) — controls stay cyan */
+  --sphere-1: #ff3cac;
+  --sphere-2: #ff3cac;
   --glass: rgba(19, 24, 64, 0.52);
   --glass-strong: rgba(26, 32, 84, 0.66);
   --stroke: rgba(255, 42, 109, 0.16);
@@ -130,6 +140,8 @@
 [data-theme='light'][data-accent='cyberpunk'] {
   --accent: #0092b8;
   --accent-2: #e00d5b;
+  --sphere-1: #d6157f;
+  --sphere-2: #d6157f;
   --accent-ink: #ffffff;
   --ok: #3ef2a5;
   /* light mode keeps the clean white scene — only the controls go neon */
