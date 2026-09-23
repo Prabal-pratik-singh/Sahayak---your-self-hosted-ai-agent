@@ -8,10 +8,10 @@
 /* ---------- tokens ---------- */
 
 :root {
-  /* "Command center" dark: near-black navy with neon cyan */
-  --bg0: #02040b;
-  --bg1: #040913;
-  --bg2: #091120;
+  /* "Command center" dark: black-blue deep space with neon cyan */
+  --bg0: #04061a;
+  --bg1: #0a0d26;
+  --bg2: #121738;
   --glass: rgba(13, 24, 48, 0.5);
   --glass-strong: rgba(18, 32, 62, 0.62);
   --stroke: rgba(96, 190, 255, 0.14);
@@ -41,8 +41,17 @@
   --font-code: 'IBM Plex Mono', ui-monospace, monospace;
   --tracking-label: 0.04em;
 
-  --aurora-opacity: 0.14;
-  --stars-opacity: 0.5;
+  --aurora-opacity: 1; /* the nebula clouds carry their own alphas */
+  --stars-opacity: 1;
+
+  /* The sky's glow, rising from the lower-right (the portfolio's backdrop).
+     A var, not a hex, so an accent can retint the whole sky. */
+  --bg-glow: #121738;
+  /* Nebula and star-tint trio — the portfolio's "neon circuit": cyan,
+     violet, pink. The canvas sky and the spotlight read these. */
+  --nebula-1: #4cc9f0;
+  --nebula-2: #8b5cf6;
+  --nebula-3: #ff6bd6;
 }
 
 [data-theme='light'] {
@@ -62,14 +71,18 @@
   --shadow: 0 18px 45px rgba(20, 50, 100, 0.14);
   --shadow-sm: 0 6px 18px rgba(20, 50, 100, 0.1);
   --glow: 0 0 14px color-mix(in srgb, var(--accent) 22%, transparent);
-  --aurora-opacity: 0.2;
+  --aurora-opacity: 0.55;
   --stars-opacity: 0;
+  --bg-glow: #ffffff;
 }
 
 [data-accent='amber'] {
   --accent: #f5a83c;
   --accent-2: #4cc9f0;
   --accent-ink: #241703;
+  --nebula-1: #f5a83c;
+  --nebula-2: #4cc9f0;
+  --nebula-3: #ff6bd6;
 }
 
 [data-theme='light'][data-accent='amber'] {
@@ -81,6 +94,9 @@
   --accent: #8b7cf6;
   --accent-2: #3ec7e8;
   --accent-ink: #14093d;
+  --nebula-1: #8b7cf6;
+  --nebula-2: #3ec7e8;
+  --nebula-3: #ff6bd6;
 }
 
 [data-theme='light'][data-accent='violet'] {
@@ -88,16 +104,44 @@
   --accent-ink: #ffffff;
 }
 
-/* electric azure, matching target-ui.png */
-[data-accent='darkblue'] {
-  --accent: #0ea5e9;
-  --accent-2: #38bdf8;
-  --accent-ink: #041826;
+/* Cyberpunk — the "cyber" palette from the portfolio backdrop: purple-black
+   night, electric cyan traces, hot pink signage, a hint of acid yellow.
+   The only accent that retints the whole sky, not just the controls. */
+[data-accent='cyberpunk'] {
+  --accent: #00e5ff;
+  --accent-2: #ff2a6d;
+  --accent-ink: #0a0417;
+  --ok: #fcee0a;
+  /* the portfolio's sky: near-black, deep indigo glow low-right, violet whisper */
+  --bg0: #04061a;
+  --bg1: #0a0d26;
+  --bg2: #121738;
+  --bg-glow: #171d48;
+  --nebula-1: #00e5ff;
+  --nebula-2: #8b5cf6;
+  --nebula-3: #ff2a6d;
+  --glass: rgba(19, 24, 64, 0.52);
+  --glass-strong: rgba(26, 32, 84, 0.66);
+  --stroke: rgba(255, 42, 109, 0.16);
+  --stroke-strong: rgba(0, 229, 255, 0.32);
+  --shadow: 0 18px 60px rgba(5, 0, 16, 0.7), 0 0 30px rgba(255, 42, 109, 0.06);
 }
 
-[data-theme='light'][data-accent='darkblue'] {
-  --accent: #0284c7;
+[data-theme='light'][data-accent='cyberpunk'] {
+  --accent: #0092b8;
+  --accent-2: #e00d5b;
   --accent-ink: #ffffff;
+  --ok: #3ef2a5;
+  /* light mode keeps the clean white scene — only the controls go neon */
+  --bg0: #e8eef9;
+  --bg1: #f3f7fd;
+  --bg2: #ffffff;
+  --bg-glow: #ffffff;
+  --glass: rgba(255, 255, 255, 0.62);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  --stroke: rgba(9, 60, 105, 0.12);
+  --stroke-strong: rgba(9, 60, 105, 0.24);
+  --shadow: 0 18px 45px rgba(20, 50, 100, 0.14);
 }
 
 /* ---------- base ---------- */
@@ -114,9 +158,9 @@ body,
 
 body {
   margin: 0;
-  /* lit-from-within: lighter navy toward the upper-centre, deepening to near-black at the edges */
+  /* the portfolio's sky: a deep glow rising from the lower-right into near-black */
   background: var(--bg0);
-  background: radial-gradient(125% 95% at 50% 28%, #12203f 0%, #0b1327 46%, var(--bg0) 100%);
+  background: radial-gradient(120% 80% at 70% 110%, var(--bg-glow) 0%, var(--bg0) 60%);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 15px;
@@ -127,45 +171,95 @@ body {
 
 [data-theme='light'] body {
   background: var(--bg0);
-  background: radial-gradient(125% 95% at 50% 28%, #ffffff 0%, #eaf0fb 55%, var(--bg0) 100%);
+  background: radial-gradient(120% 80% at 70% 110%, var(--bg-glow) 0%, var(--bg0) 60%);
 }
 
-body::before,
-body::after {
-  content: '';
+/* nebula — three soft clouds (violet, cyan, pink) that drift, while the whole
+   group leans away from the cursor (--px/--py are set by cosmos.js) */
+.aurora-wrap {
   position: fixed;
-  width: 58vmax;
-  height: 58vmax;
-  border-radius: 50%;
-  filter: blur(120px);
-  opacity: var(--aurora-opacity);
-  pointer-events: none;
+  inset: -10%;
   z-index: 0;
+  pointer-events: none;
+  opacity: var(--aurora-opacity);
+  transform: translate3d(calc((var(--px, 0.5) - 0.5) * -48px), calc((var(--py, 0.5) - 0.5) * -36px), 0);
+  transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: transform;
 }
 
-body::before {
-  background: var(--accent);
-  top: -24vmax;
-  right: -18vmax;
+.aurora {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+
+.aurora-a {
+  width: 80vmax;
+  height: 80vmax;
+  left: -25vmax;
+  top: -35vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--nebula-2) 30%, transparent),
+    color-mix(in srgb, var(--nebula-2) 7%, transparent) 45%,
+    transparent 72%
+  );
   animation: drift-a 28s ease-in-out infinite alternate;
 }
 
-body::after {
-  background: var(--accent-2);
-  bottom: -26vmax;
-  left: -20vmax;
-  animation: drift-b 36s ease-in-out infinite alternate;
+.aurora-b {
+  width: 70vmax;
+  height: 70vmax;
+  right: -25vmax;
+  top: -10vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--nebula-1) 22%, transparent),
+    color-mix(in srgb, var(--nebula-1) 5%, transparent) 45%,
+    transparent 72%
+  );
+  animation: drift-b 34s ease-in-out infinite alternate;
+}
+
+.aurora-c {
+  width: 55vmax;
+  height: 55vmax;
+  left: 20vmax;
+  bottom: -30vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--nebula-3) 16%, transparent),
+    color-mix(in srgb, var(--nebula-3) 4%, transparent) 45%,
+    transparent 72%
+  );
+  animation: drift-c 40s ease-in-out infinite alternate;
 }
 
 @keyframes drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
   to {
-    transform: translate(-10vmax, 12vmax) scale(1.15);
+    transform: translate3d(12vmax, 8vmax, 0) scale(1.12);
   }
 }
 
 @keyframes drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.05);
+  }
   to {
-    transform: translate(12vmax, -10vmax) scale(1.08);
+    transform: translate3d(-10vmax, 14vmax, 0) scale(0.95);
+  }
+}
+
+@keyframes drift-c {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(16vmax, -10vmax, 0) scale(1.15);
   }
 }
 
@@ -174,25 +268,18 @@ body::after {
   z-index: 1;
 }
 
-/* starfield — two layers of tiny drifting stars */
-#root::before {
-  content: '';
+/* deep space on one canvas (drawn by cosmos.js): three parallax star layers
+   that follow the cursor and scroll, a Milky Way band, twinkling and glinting
+   stars, shooting stars, a ringed gas giant, a moon and a far crescent */
+.stars {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
   pointer-events: none;
   opacity: var(--stars-opacity);
-  background-image:
-    radial-gradient(1px 1px at 12% 24%, #bfe9ff 50%, transparent 51%),
-    radial-gradient(1px 1px at 34% 68%, #9fd8ff 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 58% 12%, #e6f7ff 50%, transparent 51%),
-    radial-gradient(1px 1px at 71% 47%, #bfe9ff 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 86% 78%, #9fd8ff 50%, transparent 51%),
-    radial-gradient(1px 1px at 23% 89%, #e6f7ff 50%, transparent 51%),
-    radial-gradient(1px 1px at 92% 18%, #bfe9ff 50%, transparent 51%),
-    radial-gradient(1.5px 1.5px at 45% 41%, #9fd8ff 50%, transparent 51%);
-  background-size: 520px 520px;
-  animation: star-twinkle 7s ease-in-out infinite alternate;
+  transition: opacity 0.3s ease;
 }
 
 /* faint scanlines over the whole cockpit */
@@ -214,13 +301,64 @@ body::after {
   display: none;
 }
 
-@keyframes star-twinkle {
-  from {
-    opacity: calc(var(--stars-opacity) * 0.55);
-  }
-  to {
-    opacity: var(--stars-opacity);
-  }
+/* ---------- cosmos layers (divs injected by cosmos.js) ---------- */
+
+/* cursor spotlight and the grid it reveals — eased toward the pointer by
+   cosmos.js, exactly like the portfolio (a touch brighter) */
+.spot,
+.gridspot {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 640px;
+  height: 640px;
+  margin: -320px 0 0 -320px;
+  z-index: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  will-change: transform;
+}
+
+.spot {
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 255, 255, 0.05),
+    color-mix(in srgb, var(--nebula-1) 16%, transparent) 18%,
+    color-mix(in srgb, var(--nebula-2) 9%, transparent) 42%,
+    color-mix(in srgb, var(--nebula-3) 4%, transparent) 62%,
+    transparent 78%
+  );
+}
+
+.gridspot {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--nebula-1) 18%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--nebula-1) 18%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  -webkit-mask-image: radial-gradient(closest-side, #000, rgba(0, 0, 0, 0.5) 45%, transparent 75%);
+  mask-image: radial-gradient(closest-side, #000, rgba(0, 0, 0, 0.5) 45%, transparent 75%);
+}
+
+/* film grain over the whole sky — the portfolio's texture, keeps gradients
+   from looking flat */
+.noise {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.05;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.7 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+
+/* light theme keeps a clean sky: the canvas fades out via --stars-opacity;
+   no spotlight, grid or grain */
+[data-theme='light'] .spot,
+[data-theme='light'] .gridspot,
+[data-theme='light'] .noise {
+  display: none;
 }
 
 button,
@@ -274,7 +412,11 @@ button {
     0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent),
     inset 0 1px 0 color-mix(in srgb, #ffffff 6%, transparent);
   padding: 16px 18px;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.25s ease,
+    transform 0.18s ease-out,
+    translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .card:hover {
@@ -297,7 +439,7 @@ button {
   border: 1px solid color-mix(in srgb, var(--accent) 65%, transparent);
   opacity: 0.3;
   pointer-events: none;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, width 0.3s ease, height 0.3s ease;
 }
 
 .card::before {
@@ -319,11 +461,16 @@ button {
 .card:hover::before,
 .card:hover::after {
   opacity: 0.85;
+  width: 26px;
+  height: 26px;
 }
 
 .card:hover {
   border-color: var(--stroke-strong);
   box-shadow: var(--shadow-sm), var(--glow);
+  /* lifts, and tilts toward the cursor (--rx/--ry are set by cosmos.js) */
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  translate: 0 -3px;
 }
 
 .card.glassy {
@@ -2665,14 +2812,70 @@ kbd {
   background: linear-gradient(135deg, #8b7cf6, #3ec7e8);
 }
 
-.swatch.darkblue {
-  background: linear-gradient(135deg, #0ea5e9, #22d3ee);
+.swatch.cyberpunk {
+  background: linear-gradient(135deg, #00e5ff, #ff2a6d 55%, #fcee0a);
 }
 
 .swatch.active,
 .swatch:hover {
   transform: scale(1.12);
   border-color: var(--ink);
+}
+
+/* choosing pops, and the chosen one wears a circling gradient ring —
+   the portfolio's rotating-border trick */
+@property --angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.swatch {
+  position: relative;
+}
+
+.swatch.active {
+  animation: chosen-pop 0.3s ease-out;
+}
+
+.swatch.active::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--angle),
+    transparent 0 55%,
+    var(--accent) 72%,
+    #ffffff 80%,
+    var(--accent) 88%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: ring-spin 2.6s linear infinite;
+}
+
+@keyframes ring-spin {
+  to {
+    --angle: 360deg;
+  }
+}
+
+@keyframes chosen-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.24);
+  }
+  100% {
+    transform: scale(1.12);
+  }
 }
 
 .switch {
@@ -4359,8 +4562,9 @@ kbd {
 /* ---------- reduced motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {
-  body::before,
-  body::after,
+  .aurora,
+  .swatch.active,
+  .swatch.active::after,
   .orb,
   .voice-orb,
   .voice-orb span,

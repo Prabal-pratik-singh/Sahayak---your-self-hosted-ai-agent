@@ -7,7 +7,7 @@ const KEY = 'sahayak_settings'
 
 const DEFAULTS = {
   theme: 'dark', // 'dark' | 'light' | 'system'
-  accent: 'cyan', // 'cyan' | 'amber' | 'violet'
+  accent: 'cyberpunk', // 'cyberpunk' | 'cyan' | 'amber' | 'violet'
   wakeWord: '', // empty = respond to everything; set a word for Jarvis-style gating
   voiceReplies: false,
   // Speech-recognition language. en-IN understands Indian-accented English far
@@ -48,6 +48,14 @@ function load() {
       if (w && !/^[a-zA-Z]{2,14}$/.test(w)) stored.wakeWord = ''
       stored._v8 = true
     }
+    // v0.10: cyberpunk became the signature look and darkblue was retired.
+    // Switch everyone once; anything picked afterwards sticks — except
+    // darkblue, which no longer exists and always remaps.
+    if (!stored._v9) {
+      stored.accent = 'cyberpunk'
+      stored._v9 = true
+    }
+    if (stored.accent === 'darkblue') stored.accent = 'cyberpunk'
     return { ...DEFAULTS, ...stored }
   } catch {
     return { ...DEFAULTS }

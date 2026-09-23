@@ -64,10 +64,10 @@ const ACTION_ICONS = {
 
 // Kept in step with the same list in Settings.
 const HOME_ACCENTS = [
+  { id: 'cyberpunk', label: 'Cyberpunk' },
   { id: 'cyan', label: 'Cyan' },
   { id: 'amber', label: 'Amber' },
   { id: 'violet', label: 'Violet' },
-  { id: 'darkblue', label: 'Dark Blue' },
 ]
 
 const PROVIDER_STATUS = {

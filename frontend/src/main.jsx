@@ -5,6 +5,9 @@ import App from './App.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import PublicLayout from './site/PublicLayout.jsx'
 import './index.css'
+import { initCosmos } from './cosmos.js'
+
+initCosmos()
 
 // Marketing pages load on demand; the app itself stays the fast path.
 const AboutPage = lazy(() => import('./site/AboutPage.jsx'))
