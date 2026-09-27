@@ -81,6 +81,7 @@ public class AgentService {
     private final DocumentTextService documentTextService;
     private final ImageGenerationService imageGenerationService;
     private final com.sahayak.usage.UsageService usage;
+    private final com.sahayak.mcp.McpToolService mcpToolService;
 
     public AgentService(com.sahayak.usage.UsageService usage,
                         ProviderAccessService access,
@@ -100,7 +101,8 @@ public class AgentService {
                         ActivityService activityService,
                         AttachmentService attachmentService,
                         DocumentTextService documentTextService,
-                        ImageGenerationService imageGenerationService) {
+                        ImageGenerationService imageGenerationService,
+                        com.sahayak.mcp.McpToolService mcpToolService) {
         this.access = access;
         this.taskRepository = taskRepository;
         this.noteRepository = noteRepository;
@@ -120,6 +122,7 @@ public class AgentService {
         this.documentTextService = documentTextService;
         this.imageGenerationService = imageGenerationService;
         this.usage = usage;
+        this.mcpToolService = mcpToolService;
     }
 
     /** A finished turn: the reply text plus which brain (lane) answered it. */
@@ -497,7 +500,17 @@ public class AgentService {
         connectionService.googleCalendarAccount(user.id())
                 .ifPresent(account -> tools.add(new GoogleCalendarTools(googleCalendarService, connectionService,
                         activityService, user.id(), account)));
-        return spec.tools(tools.toArray());
+        spec = spec.tools(tools.toArray());
+
+        // MCP apps (com.sahayak.mcp): extra tools imported live from official
+        // servers. Triple-gated — message must be about the app, the user must
+        // have it connected, and only the catalog's allowlist gets through — so
+        // a message that isn't about them pays zero tokens for them.
+        var mcpTools = mcpToolService.toolsFor(user.id(), userMessage);
+        if (!mcpTools.isEmpty()) {
+            spec = spec.toolCallbacks(mcpTools);
+        }
+        return spec;
     }
 
     /** Combined cap across ALL documents in one message (~12k tokens). */
