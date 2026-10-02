@@ -93,6 +93,11 @@ public class McpToolService {
         return out;
     }
 
+    /** Is this app switched on for the user, i.e. do they have the login it needs? Used by the Integrations page. */
+    public boolean connected(McpServerCatalog.McpApp app, Long userId) {
+        return tokenFor(app, userId).isPresent();
+    }
+
     /** Where the login for this app comes from (per user, always). */
     private Optional<String> tokenFor(McpServerCatalog.McpApp app, Long userId) {
         return switch (app.auth()) {

@@ -74,6 +74,7 @@ function Card({ type, altType, title, blurb, connections, onDisconnect, children
 export default function IntegrationsView() {
   const { toast } = useApp()
   const [connections, setConnections] = useState([])
+  const [mcpApps, setMcpApps] = useState([])
   const [openForm, setOpenForm] = useState(null) // 'EMAIL' | 'TELEGRAM' | 'DISCORD' | 'SLACK' | null
   const [busy, setBusy] = useState(false)
   const [email, setEmail] = useState(EMPTY_EMAIL)
@@ -81,7 +82,12 @@ export default function IntegrationsView() {
   const [webhook, setWebhook] = useState('')
   const [showMailGuide, setShowMailGuide] = useState(false)
 
-  const load = () => api('/connections').then(setConnections).catch((e) => toast(e.message, 'error'))
+  const load = () =>
+    Promise.all([
+      api('/connections').then(setConnections),
+      // MCP apps switch on/off with the connections above, so refresh them together.
+      api('/mcp/apps').then(setMcpApps).catch(() => setMcpApps([])),
+    ]).catch((e) => toast(e.message, 'error'))
   useEffect(() => {
     load()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -340,6 +346,35 @@ export default function IntegrationsView() {
             </button>
           )}
         </Card>
+      </div>
+
+      <div className="card-title spaced">Extra powers via MCP</div>
+      <p className="hint">
+        MCP (Model Context Protocol) lets Sahayak plug straight into an app's official tool server. Nothing to set up:
+        each one switches on by itself when the matching app above is connected, and only joins a chat that is about
+        that app.
+      </p>
+      <div className="integ-grid">
+        {mcpApps.map((app) => (
+          <div key={app.id} className={`card integ-card${app.active ? '' : ' muted'}`}>
+            <div className="integ-head">
+              <div>
+                <h3>{app.label}</h3>
+                <p>{app.blurb}</p>
+              </div>
+              <span className={`chip${app.active ? ' ok' : ''}`}>{app.active ? 'ACTIVE' : 'not connected'}</span>
+            </div>
+            <p className="hint">{app.howToConnect}</p>
+            <p className="hint">
+              Adds {app.tools.length} tools:{' '}
+              {app.tools.map((t, i) => (
+                <span key={t.name} title={t.description}>
+                  {t.name.replaceAll('_', ' ')}{i < app.tools.length - 1 ? ', ' : '.'}
+                </span>
+              ))}
+            </p>
+          </div>
+        ))}
       </div>
 
       <div className="card-title spaced">Not supported yet — and why (no fake buttons here)</div>

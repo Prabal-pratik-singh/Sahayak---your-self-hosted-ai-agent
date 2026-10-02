@@ -45,12 +45,13 @@ public class McpServerCatalog {
      *
      * @param id           short stable key, e.g. "github"
      * @param label        what users see, e.g. "GitHub (extra powers)"
+     * @param blurb        one sentence for the Integrations page
      * @param url          the server's MCP endpoint
      * @param auth         where the login token comes from
      * @param topics       messages matching this may carry the app's tools
      * @param allowedTools tool name → OUR one-line description shown to the model
      */
-    public record McpApp(String id, String label, String url, Auth auth,
+    public record McpApp(String id, String label, String blurb, String url, Auth auth,
                          Pattern topics, Map<String, String> allowedTools) {
     }
 
@@ -72,6 +73,7 @@ public class McpServerCatalog {
         APPS.put("github", new McpApp(
                 "github",
                 "GitHub (extra powers)",
+                "Read files, search code and repos, and look at pull requests through GitHub's official MCP server.",
                 "https://api.githubcopilot.com/mcp/",
                 Auth.GITHUB_CONNECTION,
                 Pattern.compile("(?i)\\b(github|repo|repos|repositor\\w*|pull.?requests?|prs?|issues?"
