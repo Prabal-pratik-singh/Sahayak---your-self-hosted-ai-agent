@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api, streamChat, uploadFile } from '../api.js'
 import Markdown from '../components/Markdown.jsx'
-import { createRecognizer, speak, speechSupported, stopSpeaking } from '../hooks/useSpeech.js'
+import { createRecognizer, speak, speechErrorText, speechSupported, stopSpeaking } from '../hooks/useSpeech.js'
 import { CopyIcon, FileIcon, MicIcon, PaperclipIcon, SendIcon, SpeakerIcon, XIcon } from '../components/Icons.jsx'
 import { ACCEPT, formatSize, releaseStaged, stageFiles } from '../attachments.js'
 
@@ -371,12 +371,22 @@ export default function ChatView() {
           send(finalText)
         }
       },
-      onError: () => setListening(false),
+      onError: (code) => {
+        setListening(false)
+        // say why the mic stopped instead of silently switching off
+        const reason = speechErrorText(code)
+        if (reason) toast(reason, 'error')
+      },
     })
     if (!recognizer) return
     recognizerRef.current = recognizer
-    setListening(true)
-    recognizer.start()
+    try {
+      recognizer.start()
+      setListening(true)
+    } catch {
+      // the browser is still releasing the previous session
+      toast('The microphone is still busy — try again in a moment.', 'error')
+    }
   }
 
   useEffect(

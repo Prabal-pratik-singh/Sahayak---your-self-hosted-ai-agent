@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../App.jsx'
 import { api } from '../api.js'
-import { createRecognizer, speechSupported } from '../hooks/useSpeech.js'
+import { createRecognizer, speechErrorText, speechSupported } from '../hooks/useSpeech.js'
 import { SpeakerIcon, XIcon } from './Icons.jsx'
 
 // Hands-free voice mode: listen → recognize → ask the agent → speak → listen…
@@ -28,11 +28,8 @@ const CONTINUATION_WORDS = new Set([
   'my', 'your', 'this', 'that',
 ])
 
-const ERROR_TEXT = {
-  'not-allowed': 'Microphone permission is blocked. Click the 🔒/camera icon in the address bar, allow the microphone, then reopen voice mode.',
-  'service-not-allowed': 'This browser blocked the speech service. Try Chrome or Edge.',
-  'audio-capture': 'No microphone was found. Plug one in or check your sound settings.',
-}
+// Problems that restarting the mic can never fix: say so instead of retrying.
+const FATAL_ERRORS = new Set(['not-allowed', 'service-not-allowed', 'audio-capture', 'language-not-supported'])
 
 export default function VoiceOverlay({ onClose }) {
   const { settings, toast } = useApp()
@@ -50,6 +47,7 @@ export default function VoiceOverlay({ onClose }) {
   const startWatchdogRef = useRef(null)
   const silenceTimerRef = useRef(null)
   const pendingTextRef = useRef('') // everything heard so far this turn
+  const networkFailsRef = useRef(0) // speech-service failures in a row with nothing heard
   const conversationRef = useRef('voice-' + Math.random().toString(36).slice(2, 10))
 
   const setPhase = (next) => {
@@ -106,6 +104,7 @@ export default function VoiceOverlay({ onClose }) {
 
     const onHeard = (text) => {
       if (statusRef.current !== 'listening' || !text) return
+      networkFailsRef.current = 0 // the speech service is clearly reachable
       pendingTextRef.current = text
       setTranscript(text)
       armSilence() // keep waiting while you're still talking
@@ -126,11 +125,16 @@ export default function VoiceOverlay({ onClose }) {
         }, 300)
       },
       onError: (code) => {
-        if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
+        // "network" once can be a blip. Twice in a row with nothing heard means
+        // the browser's speech service is unreachable (Brave, blocked networks):
+        // before, the mic silently restarted every 300 ms forever while the
+        // screen kept saying "Listening", and nothing ever reached the server.
+        if (code === 'network') networkFailsRef.current += 1
+        if (FATAL_ERRORS.has(code) || networkFailsRef.current >= 2) {
           setPhase('error')
-          setTranscript(ERROR_TEXT[code])
+          setTranscript(speechErrorText(code))
         }
-        // no-speech / network / aborted → onEnd decides what to do
+        // no-speech / aborted / a first network blip → onEnd decides what to do
       },
     })
 
@@ -363,6 +367,17 @@ export default function VoiceOverlay({ onClose }) {
 
       <div className={`voice-status ${status}`} role="status">{STATUS_TEXT[status]}</div>
       {transcript && <div className="voice-transcript">{transcript}</div>}
+      {status === 'error' && speechSupported && (
+        <button
+          className="btn ghost"
+          onClick={() => {
+            networkFailsRef.current = 0
+            startListening()
+          }}
+        >
+          Try again
+        </button>
+      )}
 
       {lastExchange && status !== 'thinking' && (
         <div className={`voice-answer card ${lastExchange.error ? 'error' : ''}`}>
