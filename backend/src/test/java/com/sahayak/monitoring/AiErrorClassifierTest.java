@@ -20,6 +20,14 @@ class AiErrorClassifierTest {
         assertEquals(AiErrorCategory.QUOTA, AiErrorClassifier.classify(e));
     }
 
+    /** A read timeout arrives wrapped in Spring's ResourceAccessException — still a timeout, not a network fault. */
+    @Test
+    void readTimeoutWrappedByTheHttpClientIsATimeout() {
+        var e = new org.springframework.web.client.ResourceAccessException(
+                "I/O error on POST request: Read timed out", new java.net.SocketTimeoutException("Read timed out"));
+        assertEquals(AiErrorCategory.TIMEOUT, AiErrorClassifier.classify(e));
+    }
+
     /** Out of money must behave like out of capacity: fail over, don't dead-end. */
     @Test
     void classifiesEmptyBalanceAsQuota() {

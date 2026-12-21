@@ -19,10 +19,15 @@ public final class AiErrorClassifier {
     }
 
     public static AiErrorCategory classify(Throwable error) {
+        // Timeouts first, across the WHOLE chain: the HTTP client wraps a read
+        // timeout in ResourceAccessException, which would otherwise read as a
+        // network fault one level up.
         for (Throwable t = error; t != null; t = next(t)) {
             if (t instanceof TimeoutException || t instanceof SocketTimeoutException) {
                 return AiErrorCategory.TIMEOUT;
             }
+        }
+        for (Throwable t = error; t != null; t = next(t)) {
             if (t instanceof UnknownHostException || t instanceof ConnectException
                     || t instanceof ResourceAccessException) {
                 return AiErrorCategory.NETWORK;
