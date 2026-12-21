@@ -37,7 +37,7 @@ export default function CommandPalette({ onClose }) {
         label: `Switch to ${settings.theme === 'light' ? 'dark' : 'light'} mode`,
         run: () => settings.set({ theme: settings.theme === 'light' ? 'dark' : 'light' }),
       },
-      ...['home', 'chat', 'tasks', 'calendar', 'activity', 'integrations', 'tools', 'settings'].map((v) => ({
+      ...['home', 'chat', 'tasks', 'calendar', 'notes', 'activity', 'integrations', 'tools', 'settings'].map((v) => ({
         kind: 'action',
         label: `Go to ${v[0].toUpperCase() + v.slice(1)}`,
         run: () => nav(v),
@@ -63,7 +63,9 @@ export default function CommandPalette({ onClose }) {
           }))
       : []
 
-    return [...actions.slice(0, 6), ...chatHits, ...taskHits]
+    // Empty box: a short starter list. Once typing, every matching action —
+    // otherwise "go to" could never reach Settings.
+    return [...(q ? actions : actions.slice(0, 6)), ...chatHits, ...taskHits]
   }, [query, hits, tasks, settings, nav, newChat, openConversation, setVoiceOpen])
 
   useEffect(() => setActive(0), [query, items.length])
