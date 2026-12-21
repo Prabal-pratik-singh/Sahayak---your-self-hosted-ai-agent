@@ -147,7 +147,7 @@ public class ProviderAccessService {
                                  com.sahayak.monitoring.ProviderHealthService health,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.api-key:}")
                                  String serverGroqKey,
-                                 @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:llama-3.1-8b-instant}")
+                                 @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:openai/gpt-oss-20b}")
                                  String lightModel) {
         this.registry = registry;
         this.factory = factory;
