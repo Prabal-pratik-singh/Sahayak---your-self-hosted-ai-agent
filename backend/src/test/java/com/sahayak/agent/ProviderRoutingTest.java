@@ -1,9 +1,20 @@
 package com.sahayak.agent;
 
+import com.sahayak.keys.UserAiKeyService;
+import com.sahayak.monitoring.ProviderHealthService;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
 
+import java.util.Optional;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * What the smart router hands to the tiny local brain.
@@ -69,6 +80,32 @@ class ProviderRoutingTest {
         fullEngine("existential");
         fullEngine("inspiring");
         fullEngine("regretting it");
+    }
+
+    /**
+     * A user with their own key must not be charged for "hi" just because the
+     * free local brain is down: the quick lane runs on the SERVER's Groq key.
+     */
+    @Test
+    void ownKeyUsersSkipTheSharedQuickLaneWhenLocalIsDown() {
+        var factory = mock(ChatClientFactory.class);
+        var userKeys = mock(UserAiKeyService.class);
+        var ollama = mock(OllamaService.class);
+        var health = mock(ProviderHealthService.class);
+        when(ollama.available()).thenReturn(false);
+        when(userKeys.providersOf(7L)).thenReturn(Set.of("groq"));
+        when(userKeys.clientFor(7L, "groq")).thenReturn(Optional.of(mock(ChatClient.class)));
+        when(factory.known("groq")).thenReturn(true);
+        when(factory.toolCapable("groq")).thenReturn(true);
+        when(health.usable(anyString())).thenReturn(true);
+        when(health.avgMillis(anyString(), anyLong())).thenReturn(1000L);
+        var access = new ProviderAccessService(mock(AiModelRegistry.class), factory, userKeys, ollama, health,
+                "server-groq-key", "llama-3.1-8b-instant");
+
+        var lane = access.resolveAuto(7L, "hi", false);
+
+        assertEquals("groq", lane.id());
+        assertFalse(lane.drawsOnServerPool(), "their own key — must not count against the shared allowance");
     }
 
     @Test

@@ -162,7 +162,8 @@ public class ProviderAccessService {
      * Smart routing ("Auto" in the brain dropdown), cheapest capable lane first:
      * 1. LOCAL — Sahayak's own brain via Ollama: zero cost, no quota. Optional;
      *    folds away when the container isn't running or the model isn't pulled.
-     * 2. QUICK — small fast model on Groq (its own free-quota bucket).
+     * 2. QUICK — small fast model on Groq (its own free-quota bucket); skipped
+     *    for users with their own key, since it runs on the server's key.
      * 3. the full default engine for everything else.
      * Escalation on failure rides the existing failover (lane ids "local" and
      * "quick" never appear in optionsFor, so failoverFor picks a full engine).
@@ -176,7 +177,11 @@ public class ProviderAccessService {
                 return new ResolvedProvider(LOCAL_ID, "Local", ollama.model(), ollama.client(), LOCAL_ID,
                         true, false, true);
             }
-            if (!serverGroqKey.isBlank()) {
+            // The quick lane runs on the SERVER's Groq key, so it counts against
+            // the shared allowance. Someone with their own key never pays that:
+            // their small talk goes to their own engine (bestHeavy ranks it first).
+            boolean ownKey = optionsFor(userId).stream().anyMatch(o -> o.ownKey() && o.toolCapable());
+            if (!ownKey && !serverGroqKey.isBlank()) {
                 if (lightClient == null) {
                     lightClient = factory.createWithModel("groq", serverGroqKey, lightModel);
                 }
