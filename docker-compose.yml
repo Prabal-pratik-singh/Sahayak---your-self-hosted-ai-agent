@@ -104,7 +104,9 @@ services:
     depends_on:
       - backend
     ports:
-      - "5173:80"
+      # Localhost only: the internet comes in through the Cloudflare tunnel /
+      # Caddy on this machine, never straight to this port.
+      - "127.0.0.1:5173:80"
 
   # Sahayak's OWN brain: a small local model for chit-chat — zero API cost,
   # no quota, works offline. OPTIONAL: on low-RAM servers run
