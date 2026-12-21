@@ -16,12 +16,27 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class AuthService {
 
     private static final Duration TOKEN_LIFETIME = Duration.ofDays(30);
     private static final Duration RESET_LIFETIME = Duration.ofHours(1);
+
+    /**
+     * Guessing guard: after this many wrong passwords for one email within
+     * ATTEMPT_WINDOW, that email must wait — counted per email, not per IP,
+     * because behind the tunnel/proxy every request arrives from the same address.
+     */
+    private static final int MAX_FAILED_LOGINS = 10;
+    /** Reset emails per address per ATTEMPT_WINDOW — "forgot password" must not flood an inbox. */
+    private static final int MAX_RESET_EMAILS = 3;
+    private static final Duration ATTEMPT_WINDOW = Duration.ofMinutes(15);
+
+    private final AttemptCounter failedLogins = new AttemptCounter(ATTEMPT_WINDOW);
+    private final AttemptCounter resetEmails = new AttemptCounter(ATTEMPT_WINDOW);
 
     private final UserRepository userRepository;
     private final AuthTokenRepository tokenRepository;
@@ -69,9 +84,19 @@ public class AuthService {
     }
 
     public AuthResult login(String email, String password) {
-        User user = userRepository.findByEmailIgnoreCase(email.trim())
-                .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password."));
+        String key = email.trim().toLowerCase();
+        if (failedLogins.count(key) >= MAX_FAILED_LOGINS) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many wrong passwords for this email — wait 15 minutes, or use \"Forgot password\".");
+        }
+        Optional<User> match = userRepository.findByEmailIgnoreCase(email.trim())
+                .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()));
+        if (match.isEmpty()) {
+            failedLogins.add(key);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password.");
+        }
+        failedLogins.clear(key);
+        User user = match.get();
         if (user.isDisabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "This account has been disabled by the server owner.");
@@ -113,10 +138,16 @@ public class AuthService {
             return "This server cannot send reset emails. Ask the server owner to generate a "
                     + "reset link for you (Settings → Admin), or to set APP_MAIL_* on the server.";
         }
+        String reply = "If an account exists for that email, a reset link is on its way. It expires in 1 hour.";
+        String key = email.trim().toLowerCase();
+        if (resetEmails.count(key) >= MAX_RESET_EMAILS) {
+            return reply; // same answer as always: never reveal anything about the account
+        }
+        resetEmails.add(key);
         userRepository.findByEmailIgnoreCase(email.trim())
                 .filter(u -> !u.isDisabled())
                 .ifPresent(user -> systemMail.sendPasswordReset(user.getEmail(), createResetLink(user)));
-        return "If an account exists for that email, a reset link is on its way. It expires in 1 hour.";
+        return reply;
     }
 
     /** One-time reset link for a user — also used by the admin panel directly. */
@@ -179,5 +210,48 @@ public class AuthService {
     public void purgeExpiredTokens() {
         tokenRepository.deleteByExpiresAtBefore(LocalDateTime.now());
         resetRepository.deleteByExpiresAtBefore(LocalDateTime.now());
+        failedLogins.prune();
+        resetEmails.prune();
+    }
+
+    /**
+     * Attempts per key in a fixed time window, in memory — like RateLimiter,
+     * this assumes a single backend instance. prune() drops finished windows
+     * so a spray of made-up emails can't grow the map forever.
+     */
+    private static final class AttemptCounter {
+
+        private record Window(long startedAt, AtomicInteger count) {
+        }
+
+        private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+        private final long windowMillis;
+
+        AttemptCounter(Duration window) {
+            this.windowMillis = window.toMillis();
+        }
+
+        int count(String key) {
+            Window window = windows.get(key);
+            return window == null || expired(window) ? 0 : window.count().get();
+        }
+
+        void add(String key) {
+            windows.compute(key, (k, old) -> old == null || expired(old)
+                    ? new Window(System.currentTimeMillis(), new AtomicInteger(1))
+                    : new Window(old.startedAt(), new AtomicInteger(old.count().get() + 1)));
+        }
+
+        void clear(String key) {
+            windows.remove(key);
+        }
+
+        void prune() {
+            windows.values().removeIf(this::expired);
+        }
+
+        private boolean expired(Window window) {
+            return System.currentTimeMillis() - window.startedAt() >= windowMillis;
+        }
     }
 }
