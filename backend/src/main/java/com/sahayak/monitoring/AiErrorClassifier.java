@@ -32,6 +32,13 @@ public final class AiErrorClassifier {
                     || t instanceof ResourceAccessException) {
                 return AiErrorCategory.NETWORK;
             }
+            // The provider library choked on what the engine sent back — Spring
+            // AI's Gemini client calls modelVersion().get() on every chunk and
+            // throws "No value present" when one lacks it. The engine is
+            // misbehaving, so treat it like an outage: fail over, don't dead-end.
+            if (t instanceof java.util.NoSuchElementException) {
+                return AiErrorCategory.PROVIDER_DOWN;
+            }
             String m = t.getMessage() == null ? "" : t.getMessage().toLowerCase();
             // The MODEL botched a tool call's syntax (llama does this under
             // many tools) — the request itself was fine, a retry usually works.
