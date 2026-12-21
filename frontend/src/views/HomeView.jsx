@@ -427,7 +427,7 @@ export default function HomeView() {
           </div>
           <div className="row-item" onClick={() => nav('settings')}>
             <span aria-hidden="true">🎨</span>
-            <span className="row-text">Theme, voice & wake word</span>
+            <span className="row-text">Theme, accent & voice</span>
           </div>
         </section>
       </div>
