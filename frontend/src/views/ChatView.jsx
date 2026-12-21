@@ -325,7 +325,7 @@ export default function ChatView() {
         finishLast({ error: true, content: 'The AI returned an empty reply — please try again.', retryFor: text })
       } else {
         finishLast({ brain })
-        if (settings.voiceReplies) speak(spoken)
+        if (settings.voiceReplies) speak(spoken, { lang: settings.voiceLang })
       }
     } catch {
       // Streaming refused (proxy, old server…) — fall back to the plain endpoint.
@@ -333,7 +333,7 @@ export default function ChatView() {
         const data = await api('/chat', { method: 'POST', body })
         if (data.reply?.trim()) {
           finishLast({ content: data.reply, brain: data.brain || null })
-          if (settings.voiceReplies) speak(data.reply)
+          if (settings.voiceReplies) speak(data.reply, { lang: settings.voiceLang })
         } else {
           finishLast({ error: true, content: 'The AI returned an empty reply — please try again.', retryFor: text })
         }
