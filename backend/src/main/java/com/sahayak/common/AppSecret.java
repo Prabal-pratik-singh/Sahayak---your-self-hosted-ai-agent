@@ -12,9 +12,11 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * The one secret the server needs: it signs nothing by itself, but every
- * login token hash and every encrypted connection (SMTP passwords, LinkedIn
- * tokens) is derived from it.
+ * The one secret the server needs: it signs nothing by itself, but the key
+ * that encrypts every stored credential (connected apps, BYOK AI keys) is
+ * derived from it. Login tokens are NOT: they are stored as plain SHA-256
+ * hashes, so changing this secret keeps everyone logged in but makes every
+ * stored credential unreadable (users must reconnect their apps and keys).
  *
  * Resolution order: the APP_SECRET environment variable, otherwise a random
  * secret generated once and kept in <home>/.sahayak/app-secret.txt so that
