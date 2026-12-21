@@ -124,4 +124,11 @@ class UsageServiceTest {
         service(5).purgeOlderThan(3);
         verify(repository).deleteByDayBefore(any(LocalDate.class));
     }
+
+    /** The nightly clean-up keeps a month of rows; nothing reads further back than today. */
+    @Test
+    void nightlyCleanUpKeepsThirtyDays() {
+        service(5).purgeStaleRows();
+        verify(repository).deleteByDayBefore(LocalDate.now().minusDays(30));
+    }
 }
