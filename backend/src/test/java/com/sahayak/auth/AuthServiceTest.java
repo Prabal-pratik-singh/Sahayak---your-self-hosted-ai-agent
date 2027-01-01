@@ -77,6 +77,54 @@ class AuthServiceTest {
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatusCode());
     }
 
+    private User knownUser() {
+        User user = new User();
+        user.setId(1L);
+        user.setEmail("a@b.com");
+        user.setPasswordHash(encoder.encode("right-password"));
+        when(userRepository.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.of(user));
+        return user;
+    }
+
+    /** Password guessing: after 10 wrong passwords the email waits, even if the 11th guess is right. */
+    @Test
+    void repeatedWrongPasswordsLockTheEmailForAWhile() {
+        knownUser();
+        for (int i = 0; i < 10; i++) {
+            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+        }
+
+        var e = assertThrows(ResponseStatusException.class, () -> service.login("A@B.com ", "right-password"));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, e.getStatusCode());
+    }
+
+    /** Typos are normal: a successful login wipes the earlier mistakes. */
+    @Test
+    void aSuccessfulLoginClearsEarlierMistakes() {
+        knownUser();
+        for (int i = 0; i < 9; i++) {
+            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+        }
+        service.login("a@b.com", "right-password");
+
+        var e = assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+        assertEquals(HttpStatus.UNAUTHORIZED, e.getStatusCode(), "the count started over");
+    }
+
+    /** "Forgot password" must not be usable to flood someone's inbox. */
+    @Test
+    void resetEmailsCannotFloodOneInbox() {
+        knownUser();
+        when(systemMail.configured()).thenReturn(true);
+
+        for (int i = 0; i < 6; i++) {
+            service.requestReset("a@b.com");
+        }
+
+        org.mockito.Mockito.verify(systemMail, org.mockito.Mockito.times(3))
+                .sendPasswordReset(org.mockito.ArgumentMatchers.eq("a@b.com"), anyString());
+    }
+
     @Test
     void loginIssuesTokenForCorrectPassword() {
         User user = new User();

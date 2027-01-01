@@ -8,8 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * Holds one ready-to-use ChatClient per configured AI provider
- * ("anthropic", "openai", "gemini"). A provider is configured when its API
+ * Holds one ready-to-use ChatClient per configured AI provider (any of
+ * ChatClientFactory.KNOWN_IDS). A provider is configured when its API
  * key is set; the server works with any subset. All clients share the same
  * chat memory, so a conversation keeps its history even if the user switches
  * brains halfway.

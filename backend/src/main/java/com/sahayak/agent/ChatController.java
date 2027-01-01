@@ -77,18 +77,32 @@ public class ChatController {
         requireContent(request);
         var streamReply = agentService.chatStream(user, conversationRef(request), request.message(),
                 request.provider(), Boolean.TRUE.equals(request.voice()), request.attachmentIds());
-        // First event: which brain answers (rendered as a small tag in the UI).
-        var meta = ServerSentEvent.builder(jsonObject(java.util.Map.of("brain", streamReply.brain())))
-                .event("meta").build();
-        return Flux.just(meta).concatWith(streamReply.stream()
+        // Which brain answers (rendered as a small tag in the UI) goes out just
+        // before the first token: a failover happens before any token, so by
+        // then the label names the engine that is really answering.
+        var tagged = new java.util.concurrent.atomic.AtomicBoolean(false);
+        return streamReply.stream()
                         // If the provider stalls (no token for this long), fail loudly
                         // instead of leaving the user with an eternal spinner.
                         .timeout(Duration.ofSeconds(120))
-                        .map(token -> ServerSentEvent.builder(json(token)).event("token").build()))
+                        .concatMap(token -> {
+                            var tokenEvent = ServerSentEvent.builder(json(token)).event("token").build();
+                            if (!tagged.compareAndSet(false, true)) {
+                                return Flux.just(tokenEvent);
+                            }
+                            var meta = ServerSentEvent.builder(
+                                    jsonObject(java.util.Map.of("brain", streamReply.brain().get())))
+                                    .event("meta").build();
+                            return Flux.just(meta, tokenEvent);
+                        })
                 .concatWith(Flux.just(ServerSentEvent.builder("\"done\"").event("done").build()))
                 .onErrorResume(e -> {
                     String message;
-                    if (e instanceof ProviderException providerError) {
+                    if (e instanceof ResponseStatusException refused && refused.getReason() != null) {
+                        // e.g. a failover that landed on a shared key after today's
+                        // allowance ran out: the limit message says what to do
+                        message = refused.getReason();
+                    } else if (e instanceof ProviderException providerError) {
                         // already classified, counted and logged by ProviderHealthService
                         message = providerError.friendlyMessage();
                     } else if (e instanceof TimeoutException) {

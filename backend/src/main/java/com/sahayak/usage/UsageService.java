@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -124,6 +125,18 @@ public class UsageService {
                 + "they reset at midnight. To keep going right now with no limit, add your own free "
                 + "AI key in Settings → AI engine keys. It takes about two minutes, costs nothing, "
                 + "and runs on your own quota instead of the shared one.";
+    }
+
+    /**
+     * Nightly at 03:30: without this the table grows by one row per active
+     * user per day, forever. @Transactional sits here too because the
+     * scheduler calls this method through the proxy, while the call below
+     * stays inside this class and would skip purgeOlderThan's own annotation.
+     */
+    @Scheduled(cron = "0 30 3 * * *")
+    @Transactional
+    public void purgeStaleRows() {
+        purgeOlderThan(30);
     }
 
     /** Old rows are dead weight; nothing reads yesterday. */

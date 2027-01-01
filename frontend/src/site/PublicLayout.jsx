@@ -29,7 +29,9 @@ export default function PublicLayout() {
             : 'dark'
           : s.theme
       document.documentElement.dataset.theme = theme
-      if (s.accent) document.documentElement.dataset.accent = s.accent
+      // No saved choice yet (first visit) → the app's default accent, amber;
+      // without it the CSS base colours (cyan) showed instead.
+      document.documentElement.dataset.accent = s.accent || 'amber'
     } catch {
       /* defaults apply */
     }

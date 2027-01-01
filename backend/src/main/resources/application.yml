@@ -75,7 +75,8 @@ server:
   port: 8080
 
 app:
-  # Which configured AI provider answers by default: anthropic | openai | gemini | groq.
+  # Which configured AI provider answers by default: anthropic | openai | gemini | groq
+  # | cerebras | mistral | openrouter | cohere | huggingface.
   # Blank = the first configured one (in that order).
   default-ai: ${APP_DEFAULT_AI:}
   gemini:
@@ -135,7 +136,8 @@ app:
     # instead"), which 404s every request. Verify a slug still answers before
     # setting it: GET /api/v1/models and look for ids ending in ":free".
     model: ${OPENROUTER_MODEL:openai/gpt-oss-20b:free}
-  # Long random string. Protects login tokens and encrypts stored app passwords.
+  # Long random string. Encrypts stored app passwords, tokens and BYOK keys —
+  # changing it makes those unreadable (users reconnect); logins are unaffected.
   # If empty, one is generated and saved to <home>/.sahayak/app-secret.txt
   secret: ${APP_SECRET:}
   # Where the browser app lives (used for redirects after connecting LinkedIn, and CORS).

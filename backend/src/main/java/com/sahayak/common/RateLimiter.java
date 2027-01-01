@@ -7,8 +7,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Simple per-user "N chat messages per minute" guard. Every chat message is a
- * paid Anthropic API call, so this caps a runaway script or an abusive user.
+ * Simple per-user "N requests per minute" guard, shared by chat, uploads and
+ * voice. Every chat message spends an AI provider's quota (the server's or the
+ * user's), so this caps a runaway script or an abusive user.
  * In-memory on purpose: Sahayak runs as a single instance.
  */
 @Component

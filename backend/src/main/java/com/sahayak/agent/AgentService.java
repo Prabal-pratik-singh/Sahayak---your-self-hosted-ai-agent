@@ -129,8 +129,12 @@ public class AgentService {
     public record AgentReply(String reply, String brain) {
     }
 
-    /** A streaming turn: the brain label is known up front, tokens follow. */
-    public record StreamReply(String brain, Flux<String> stream) {
+    /**
+     * A streaming turn. The brain label is read when the first token is about
+     * to go out, not up front: a failover happens before any token, so by then
+     * it names the engine that is really answering.
+     */
+    public record StreamReply(Supplier<String> brain, Flux<String> stream) {
     }
 
     /** @param provider AI provider id, "auto" for smart routing; null/blank = default */
@@ -323,11 +327,13 @@ public class AgentService {
         // a single token. Quick replies are short — nothing is lost.
         if (chosen.liteTools()) {
             AgentReply result = chat(user, conversationRef, message, provider, voice, attachmentIds);
-            return new StreamReply(result.brain(), Flux.just(result.reply()));
+            return new StreamReply(result::brain, Flux.just(result.reply()));
         }
         var resolved = routeForImages(user.id(), chosen, files);
         boolean charged = chargeAllowance(user, resolved, false);
-        // (no vision preamble — the brain tag names the engine that answered)
+        // (no vision preamble — the brain tag names the engine that answered;
+        // a failover below swaps it before the first token goes out)
+        var answering = new java.util.concurrent.atomic.AtomicReference<>(brainLabel(resolved));
         long streamStartedAt = System.currentTimeMillis();
         Flux<String> stream;
         try {
@@ -352,7 +358,7 @@ public class AgentService {
 
         // Failover: if the engine died before ANY token reached the user and
         // the outage is coverable (quota/down/retired model), answer with the
-        // next best engine instead — with an honest note in front.
+        // next best engine instead — the brain tag then names that engine.
         Flux<String> withFailover = primary.onErrorResume(e -> {
             if (emitted.get() || !(e instanceof ProviderException recorded)
                     || !failoverWorthy(recorded.category())) {
@@ -376,6 +382,7 @@ public class AgentService {
             } catch (RuntimeException e2) {
                 return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
             }
+            answering.set(brainLabel(fallback));
             return Flux.from(secondStream
                             .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
                             .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
@@ -385,7 +392,7 @@ public class AgentService {
         // Say something rather than nothing.
         Flux<String> finalStream = withFailover
                 .switchIfEmpty(Flux.just("I couldn't put that into words just now — please send it again."));
-        return new StreamReply(brainLabel(resolved), finalStream);
+        return new StreamReply(answering::get, finalStream);
     }
 
     /**

@@ -440,7 +440,8 @@ function initStarfield(canvas, reduced, coarse) {
   }
 
   const start = () => {
-    if (reduced || raf) return
+    // light theme hides the sky: no point drawing an empty canvas 60× a second
+    if (reduced || hidden || raf) return
     last = 0
     raf = requestAnimationFrame(frame)
   }
@@ -454,6 +455,9 @@ function initStarfield(canvas, reduced, coarse) {
     C = readColors()
     build()
     render(performance.now(), reduced ? 0 : window.scrollY)
+    // theme switches start or stop the loop (start() ignores light theme)
+    if (hidden) stop()
+    else if (document.visibilityState !== 'hidden') start()
   }
 
   let resizeTimer = 0
@@ -564,7 +568,8 @@ export function initCosmos() {
   const spot = el('div', 'spot')
   el('div', 'noise')
 
-  initPointer()
+  // Reduced motion: nothing follows the cursor (the nebula leans on --px/--py)
+  if (!reduced) initPointer()
   initStarfield(stars, reduced, !fine)
   if (fine && !reduced) {
     initSpotlight(spot, grid)
