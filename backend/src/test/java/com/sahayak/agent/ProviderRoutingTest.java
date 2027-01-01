@@ -143,6 +143,26 @@ class ProviderRoutingTest {
         assertEquals("groq", lane.id());
     }
 
+    /** One slow reply is no reason to move someone onto the shared keys, which cost them daily messages. */
+    @Test
+    void oneSlowReplyDoesNotMoveYouOffYourOwnKey() {
+        var health = new ProviderHealthService();
+        var registry = mock(AiModelRegistry.class);
+        when(registry.has("groq")).thenReturn(true);
+        when(registry.clientOf("groq")).thenReturn(mock(ChatClient.class));
+        var factory = mock(ChatClientFactory.class);
+        when(factory.known(anyString())).thenReturn(true);
+        when(factory.toolCapable(anyString())).thenReturn(true);
+        var userKeys = mock(UserAiKeyService.class);
+        when(userKeys.providersOf(7L)).thenReturn(Set.of("gemini"));
+        when(userKeys.clientFor(7L, "gemini")).thenReturn(Optional.of(mock(ChatClient.class)));
+        var access = new ProviderAccessService(registry, factory, userKeys, mock(OllamaService.class), health, "", "");
+
+        health.failure("gemini:u7", "Gemini", new java.util.concurrent.TimeoutException("too slow"));
+
+        assertEquals("gemini", access.resolveAuto(7L, "what is the capital of France and why", false).id());
+    }
+
     /** The backup after a failure is the healthiest engine left, not simply the next one in the list. */
     @Test
     void failoverPicksAHealthyEngine() {

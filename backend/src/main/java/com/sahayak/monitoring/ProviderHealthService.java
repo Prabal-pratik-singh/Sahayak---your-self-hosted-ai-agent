@@ -88,6 +88,24 @@ public class ProviderHealthService {
     }
 
     /**
+     * Should we still ask the person's OWN key first? Yes, unless asking is
+     * pointless (out of credit, key rejected, model gone) or it failed twice in
+     * a row. One slow reply is no reason to move someone onto the shared keys,
+     * because those cost them daily messages.
+     */
+    public boolean ownKeyWorthAsking(String scope) {
+        if (usable(scope)) {
+            return true;
+        }
+        Stats s = byProvider.get(scope);
+        boolean pointless = switch (s.lastError == null ? "" : s.lastError.category()) {
+            case "QUOTA", "INVALID_KEY", "MODEL_UNAVAILABLE" -> true;
+            default -> false;
+        };
+        return !pointless && s.consecutive.get() < 2;
+    }
+
+    /**
      * Measured average reply time, or {@code unmeasured} when this engine hasn't
      * answered yet — so a newly added engine still gets sampled instead of being
      * ranked last forever.

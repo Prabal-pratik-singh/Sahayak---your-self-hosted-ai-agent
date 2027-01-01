@@ -115,7 +115,7 @@ public class UsageService {
      */
     public String wallMessage(boolean hasOwnKey) {
         if (hasOwnKey) {
-            return "Your own AI key is out of quota for the moment, and you've also used your "
+            return "Your own AI key can't answer right now (it may be out of quota), and you've also used your "
                     + dailyCap + " shared messages for today (those reset at midnight). Your key will "
                     + "recover on your provider's own schedule — usually within a day. You can also add "
                     + "a key for a second engine in Settings → AI engine keys, so one running dry "

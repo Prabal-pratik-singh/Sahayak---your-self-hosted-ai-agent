@@ -272,4 +272,31 @@ class AgentServiceTest {
         List<String> chat = savedChats.findByConversationId("u7:default").stream().map(Message::getText).toList();
         assertEquals(List.of("what is the capital of France", "Paris"), chat);
     }
+
+    /**
+     * Ravi's own key had a hiccup, so Auto picks a shared engine, but his shared
+     * messages for today are used up. His own key must get a try before he is refused.
+     */
+    @Test
+    void withNoSharedMessagesLeftYourOwnKeyStillGetsATry() {
+        var registry = mock(AiModelRegistry.class);
+        when(registry.has("groq")).thenReturn(true);
+        when(registry.clientOf("groq")).thenReturn(clientFor(tools -> "from the shared key"));
+        var factory = mock(ChatClientFactory.class);
+        when(factory.known(anyString())).thenReturn(true);
+        when(factory.toolCapable(anyString())).thenReturn(true);
+        var keys = mock(UserAiKeyService.class);
+        when(keys.providersOf(7L)).thenReturn(Set.of("mistral"));
+        when(keys.clientFor(7L, "mistral")).thenReturn(Optional.of(clientFor(tools -> "from Ravi's own key")));
+        health.failure("mistral:u7", "Mistral", new RuntimeException(OUT_OF_QUOTA));
+        when(usage.enabled()).thenReturn(true);
+        when(usage.hasRemaining(7L)).thenReturn(false);
+        when(usage.wallMessage(anyBoolean())).thenReturn("limit reached");
+        var realRouting = new ProviderAccessService(registry, factory, keys, mock(OllamaService.class), health, "", "");
+
+        var reply = agentUsing(realRouting)
+                .chat(RAVI, "default", "what is the capital of France and why", "auto", false, List.of());
+
+        assertEquals("from Ravi's own key", reply.reply());
+    }
 }

@@ -379,6 +379,11 @@ public class AgentService {
             return access.resolve(user.id(), provider);
         }
         var lane = access.resolveAuto(user.id(), message, !files.isEmpty());
+        // No shared messages left, but a key of their own: let that key try, even
+        // if it had trouble a moment ago. A chance is better than a refusal.
+        if (usesSharedMessages(user, lane) && !usage.hasRemaining(user.id())) {
+            lane = access.ownEngine(user.id(), hasImages(files)).orElse(lane);
+        }
         log.info("Auto router picked '{}' lane", lane.id());
         return lane;
     }
