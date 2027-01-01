@@ -1,5 +1,6 @@
 package com.sahayak.auth;
 
+import com.sahayak.common.ClientAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -51,8 +52,8 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    public AuthResponse login(@Validated @RequestBody LoginRequest request) {
-        var result = authService.login(request.email(), request.password());
+    public AuthResponse login(@Validated @RequestBody LoginRequest request, HttpServletRequest http) {
+        var result = authService.login(request.email(), request.password(), ClientAddress.of(http));
         return new AuthResponse(result.token(), UserView.from(result.user()));
     }
 
@@ -79,8 +80,8 @@ public class AuthController {
 
     /** "Forgot password" — the response never reveals whether the account exists. */
     @PostMapping("/forgot")
-    public MessageResponse forgot(@Validated @RequestBody ForgotRequest request) {
-        return new MessageResponse(authService.requestReset(request.email()));
+    public MessageResponse forgot(@Validated @RequestBody ForgotRequest request, HttpServletRequest http) {
+        return new MessageResponse(authService.requestReset(request.email(), ClientAddress.of(http)));
     }
 
     public record ResetRequest(
