@@ -5,6 +5,7 @@ import com.sahayak.integrations.email.EmailService;
 import com.sahayak.integrations.email.EmailSettings;
 import com.sahayak.integrations.messaging.TelegramService;
 import com.sahayak.integrations.messaging.WebhookService;
+import com.sahayak.mcp.McpToolService;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -50,15 +51,18 @@ public class ConnectionsController {
     private final EmailService emailService;
     private final TelegramService telegramService;
     private final WebhookService webhookService;
+    private final McpToolService mcpToolService;
 
     public ConnectionsController(ConnectionService connectionService,
                                  EmailService emailService,
                                  TelegramService telegramService,
-                                 WebhookService webhookService) {
+                                 WebhookService webhookService,
+                                 McpToolService mcpToolService) {
         this.connectionService = connectionService;
         this.emailService = emailService;
         this.telegramService = telegramService;
         this.webhookService = webhookService;
+        this.mcpToolService = mcpToolService;
     }
 
     @GetMapping
@@ -113,7 +117,9 @@ public class ConnectionsController {
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
-        connectionService.delete(AuthenticatedUser.from(authentication).id(), id);
+        Long userId = AuthenticatedUser.from(authentication).id();
+        connectionService.delete(userId, id);
+        mcpToolService.forget(userId); // disconnected means the login is gone from memory too
         return ResponseEntity.noContent().build();
     }
 }
