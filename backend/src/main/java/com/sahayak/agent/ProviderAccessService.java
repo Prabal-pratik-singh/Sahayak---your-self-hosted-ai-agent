@@ -236,13 +236,25 @@ public class ProviderAccessService {
      * Healthy engines first, then the user's own keys. Health comes first
      * because an own key that is out of credit (Mistral answers 402) would
      * otherwise be asked first on every single message, failing each time
-     * before another engine got a turn. A failing key drops back for ten
-     * minutes (ProviderHealthService) and is then tried again.
+     * before another engine got a turn. Such a key drops back for ten minutes
+     * and is then tried again. A single slow reply does not count: see
+     * {@link com.sahayak.monitoring.ProviderHealthService#ownKeyWorthAsking}.
      */
     private java.util.Comparator<AccessOption> healthiestFirst(Long userId) {
         return java.util.Comparator
-                .comparing((AccessOption o) -> !health.usable(scopeOf(o, userId)))
+                .comparing((AccessOption o) -> o.ownKey()
+                        ? !health.ownKeyWorthAsking(scopeOf(o, userId))
+                        : !health.usable(scopeOf(o, userId)))
                 .thenComparing(o -> !o.ownKey());
+    }
+
+    /** The person's own engine, healthiest first. Empty when they have not added a key that fits. */
+    public Optional<ResolvedProvider> ownEngine(Long userId, boolean needVision) {
+        return optionsFor(userId).stream()
+                .filter(o -> o.ownKey() && o.toolCapable())
+                .filter(o -> !needVision || o.visionCapable())
+                .min(healthiestFirst(userId))
+                .map(o -> resolve(userId, o.id()));
     }
 
     /** Health is tracked per KEY: the server's own scope, or "id:uN" for a user's. */

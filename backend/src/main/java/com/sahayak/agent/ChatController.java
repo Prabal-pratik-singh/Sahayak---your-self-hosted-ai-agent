@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
 
@@ -77,24 +76,21 @@ public class ChatController {
         requireContent(request);
         var streamReply = agentService.chatStream(user, conversationRef(request), request.message(),
                 request.provider(), Boolean.TRUE.equals(request.voice()), request.attachmentIds());
-        // Which brain answers (rendered as a small tag in the UI) goes out just
-        // before the first token: a failover happens before any token, so by
-        // then the label names the engine that is really answering.
-        var tagged = new java.util.concurrent.atomic.AtomicBoolean(false);
-        return streamReply.stream()
-                        // If the provider stalls (no token for this long), fail loudly
-                        // instead of leaving the user with an eternal spinner.
-                        .timeout(Duration.ofSeconds(120))
-                        .concatMap(token -> {
-                            var tokenEvent = ServerSentEvent.builder(json(token)).event("token").build();
-                            if (!tagged.compareAndSet(false, true)) {
-                                return Flux.just(tokenEvent);
-                            }
-                            var meta = ServerSentEvent.builder(
-                                    jsonObject(java.util.Map.of("brain", streamReply.brain().get())))
-                                    .event("meta").build();
-                            return Flux.just(meta, tokenEvent);
-                        })
+        // The engine's name goes out at once, before it has written a word. That
+        // opens the connection: a proxy that hears nothing for about 100 seconds
+        // hangs up, and a long job (search, then draw a picture) writes no words
+        // for a while. If another engine took over meanwhile, its name follows
+        // just before the first word, and the page shows the latest one.
+        String askedFirst = streamReply.brain().get();
+        var wordsStarted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        return Flux.just(brainEvent(askedFirst))
+                .concatWith(streamReply.stream().concatMap(token -> {
+                    var tokenEvent = ServerSentEvent.builder(json(token)).event("token").build();
+                    String answering = streamReply.brain().get();
+                    return wordsStarted.compareAndSet(false, true) && !answering.equals(askedFirst)
+                            ? Flux.just(brainEvent(answering), tokenEvent)
+                            : Flux.just(tokenEvent);
+                }))
                 .concatWith(Flux.just(ServerSentEvent.builder("\"done\"").event("done").build()))
                 .onErrorResume(e -> {
                     String message;
@@ -115,6 +111,11 @@ public class ChatController {
                     }
                     return Flux.just(ServerSentEvent.builder(json(message)).event("error").build());
                 });
+    }
+
+    /** "This engine is answering", shown as a small tag under the reply. */
+    private ServerSentEvent<String> brainEvent(String label) {
+        return ServerSentEvent.builder(jsonObject(java.util.Map.of("brain", label))).event("meta").build();
     }
 
     private AuthenticatedUser checkedUser(Authentication authentication) {

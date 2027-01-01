@@ -34,6 +34,20 @@ function friendlyNetworkError(err) {
   return err
 }
 
+// When a chat message gets no clear answer, the server may still be working on
+// it. Trying again could then send the same email twice, so say so.
+const CHECK_ACTIVITY = 'If you asked me to send or post something, check Activity before trying again.'
+
+function unclear(message) {
+  return new Error(`${message} ${CHECK_ACTIVITY}`)
+}
+
+// Answers from a proxy in front of Sahayak ("bad gateway", "timed out"), not from Sahayak itself.
+const proxyGaveUp = (status) => status === 502 || status === 503 || status === 504 || status >= 520
+
+// The address or the method doesn't exist here, so the message never started.
+const NEVER_STARTED = new Set([404, 405, 406, 415, 501])
+
 export async function api(path, { method = 'GET', body, signal } = {}) {
   let res
   try {
@@ -45,7 +59,8 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
       signal: signal ?? AbortSignal.timeout(90_000),
     })
   } catch (err) {
-    throw friendlyNetworkError(err)
+    const friendly = friendlyNetworkError(err)
+    throw path === '/chat' ? unclear(friendly.message) : friendly
   }
   handleUnauthorized(res)
   let data = null
@@ -54,7 +69,10 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
   } catch {
     /* no body (e.g. 204) */
   }
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`)
+  if (!res.ok) {
+    const message = data?.error || `Request failed (${res.status})`
+    throw path === '/chat' && !data?.error && proxyGaveUp(res.status) ? unclear(message) : new Error(message)
+  }
   return data
 }
 
@@ -98,7 +116,8 @@ export async function uploadFile(file, conversationId) {
  * Streaming chat over Server-Sent Events. The backend emits "token" events
  * (JSON-encoded string chunks), then one "done" event; failures arrive as a
  * single "error" event. Resolves when the stream ends; throws early if the
- * request itself is rejected (so the caller can fall back to /api/chat).
+ * request itself is rejected. Only when the error says `neverStarted` may the
+ * caller send the same message again through /api/chat.
  */
 export async function streamChat(body, { onToken, onMeta, onDone, onError, signal } = {}) {
   let res
@@ -111,7 +130,7 @@ export async function streamChat(body, { onToken, onMeta, onDone, onError, signa
       signal: signal ?? AbortSignal.timeout(180_000),
     })
   } catch (err) {
-    throw friendlyNetworkError(err)
+    throw unclear(friendlyNetworkError(err).message)
   }
   handleUnauthorized(res)
   if (!res.ok || !res.body) {
@@ -121,7 +140,10 @@ export async function streamChat(body, { onToken, onMeta, onDone, onError, signa
     } catch {
       /* not json */
     }
-    throw new Error(data?.error || `Request failed (${res.status})`)
+    const message = data?.error || `Request failed (${res.status})`
+    const error = !data?.error && proxyGaveUp(res.status) ? unclear(message) : new Error(message)
+    error.neverStarted = !data?.error && NEVER_STARTED.has(res.status)
+    throw error
   }
 
   const reader = res.body.getReader()
@@ -164,6 +186,6 @@ export async function streamChat(body, { onToken, onMeta, onDone, onError, signa
   } catch (err) {
     // Mid-stream stall/abort: report it like a server error event so the
     // caller shows a message instead of a forever-blank bubble.
-    onError?.(friendlyNetworkError(err).message)
+    onError?.(unclear(friendlyNetworkError(err).message).message)
   }
 }
