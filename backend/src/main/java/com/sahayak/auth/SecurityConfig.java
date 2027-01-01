@@ -1,5 +1,6 @@
 package com.sahayak.auth;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -38,6 +39,11 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsSource(frontendUrl)))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        // Internal re-entries the server makes itself (finishing a streamed
+                        // reply, rendering an error). A visitor cannot start one, and the
+                        // original request was already checked — re-checking only produced
+                        // "Access Denied" noise after every stream that ended in an error.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 "/api/health",
                                 "/api/auth/register",
