@@ -1,6 +1,7 @@
 package com.sahayak.conversations;
 
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.http.HttpStatus;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -131,6 +133,27 @@ public class ConversationService {
             return memoryKey(userId, conversation.getId());
         }
         return "u" + userId + ":" + conversationRef;
+    }
+
+    /** The saved chat exactly as it is now, so that {@link #restore} can put it back. */
+    public List<Message> remembered(String memoryKey) {
+        return List.copyOf(chatMemoryRepository.findByConversationId(memoryKey));
+    }
+
+    /**
+     * Undoes what a failed attempt saved. The chat memory stores the question
+     * before the engine answers, so without this every engine that tries would
+     * add the same question again. One database transaction, never half done.
+     */
+    public void restore(String memoryKey, List<Message> before) {
+        chatMemoryRepository.saveAll(memoryKey, before);
+    }
+
+    /** Saves a reply that Sahayak wrote itself, so the next message knows about it too. */
+    public void addReply(String memoryKey, String text) {
+        List<Message> chat = new ArrayList<>(chatMemoryRepository.findByConversationId(memoryKey));
+        chat.add(new AssistantMessage(text));
+        chatMemoryRepository.saveAll(memoryKey, chat);
     }
 
     private Conversation owned(Long userId, Long id) {

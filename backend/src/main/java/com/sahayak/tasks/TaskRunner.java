@@ -1,6 +1,7 @@
 package com.sahayak.tasks;
 
 import com.sahayak.agent.AgentService;
+import com.sahayak.agent.PartlyDoneException;
 import com.sahayak.auth.AuthenticatedUser;
 import com.sahayak.auth.User;
 import com.sahayak.auth.UserRepository;
@@ -104,6 +105,12 @@ public class TaskRunner {
             task.setStatus(ScheduledTask.Status.DONE);
             task.setResult(truncate(result));
             log.info("Task #{} done", task.getId());
+        } catch (PartlyDoneException e) {
+            // Something was already sent or posted. Running the task again would
+            // do it twice, so stop here and say exactly what was done.
+            log.warn("Task #{} stopped after it had already acted, so it is not retried", task.getId());
+            task.setStatus(ScheduledTask.Status.FAILED);
+            task.setResult(truncate(e.getMessage()));
         } catch (ProviderException e) {
             if (isTransient(e.category()) && task.getRetries() < MAX_RETRIES) {
                 postpone(task, e);

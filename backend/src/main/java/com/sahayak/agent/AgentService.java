@@ -38,13 +38,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.content.Media;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.MimeTypeUtils;
+import org.springframework.web.server.ResponseStatusException;
 import reactor.core.publisher.Flux;
 import reactor.util.retry.Retry;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -137,21 +141,55 @@ public class AgentService {
     public record StreamReply(Supplier<String> brain, Flux<String> stream) {
     }
 
+    /**
+     * One message on its way to an answer, shared by every engine that tries.
+     * That is how a second engine knows what the first one already did, and why
+     * the question is saved only once.
+     */
+    private record Turn(AuthenticatedUser user, String memoryKey, String message, List<StoredFile> files,
+                        boolean voice, boolean automatedRun, List<Message> savedBefore, TurnActions actions) {
+    }
+
+    private Turn newTurn(AuthenticatedUser user, String memoryKey, String message, List<StoredFile> files,
+                         boolean voice, boolean automatedRun) {
+        return new Turn(user, memoryKey, message, files, voice, automatedRun,
+                conversationService.remembered(memoryKey), new TurnActions());
+    }
+
+    /** Before asking again: put the saved chat back, so the question is not in it twice. */
+    private void startOver(Turn turn) {
+        conversationService.restore(turn.memoryKey(), turn.savedBefore());
+    }
+
+    /**
+     * The engine stopped after doing something: say what was done, and save that
+     * in the chat too. Otherwise the next message would look as if nothing had
+     * happened yet, and the engine could do it again.
+     */
+    private String whatWasDone(Turn turn) {
+        String text = turn.actions().stoppedEarly();
+        conversationService.addReply(turn.memoryKey(), text);
+        return text;
+    }
+
     /** @param provider AI provider id, "auto" for smart routing; null/blank = default */
     public AgentReply chat(AuthenticatedUser user, String conversationRef, String message, String provider,
                            boolean voice,
                            List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
-        var chosen = resolveLane(user.id(), provider, message, files);
+        // Looked up before any engine is asked: "no such conversation" is our own
+        // answer, and must never be recorded as an engine failure.
+        String memoryKey = conversationService.resolveMemoryKey(user.id(), conversationRef, message);
+        var chosen = resolveLane(user, provider, message, files);
         var resolved = routeForImages(user.id(), chosen, files);
         boolean charged = chargeAllowance(user, resolved, false);
+        Turn turn = newTurn(user, memoryKey, message, files, voice, false);
         // No "X answered instead" preamble: the brain tag under every reply
         // already names the engine, so a note in the text is noise pretending
         // to be transparency.
         try {
             long startedAt = System.currentTimeMillis(); // feeds the router's speed ranking
-            String reply = withFlakeRetry(() ->
-                    prepare(resolved, voice, user, conversationRef, message, files).call().content());
+            String reply = withFlakeRetry(turn, () -> request(resolved, turn).call().content());
             // Small models sometimes LEAK a malformed tool call as plain text
             // ("function=searchWeb>{...}") instead of calling it — the API
             // can't catch that, so we do: escalate the turn to the full engine
@@ -160,8 +198,8 @@ public class AgentService {
                 log.warn("Quick lane leaked a malformed tool call — escalating to the full engine");
                 var heavy = access.resolve(user.id(), null);
                 chargeAllowance(user, heavy, charged);
-                String better = withFlakeRetry(() ->
-                        prepare(heavy, voice, user, conversationRef, message, files).call().content());
+                startOver(turn);
+                String better = withFlakeRetry(turn, () -> request(heavy, turn).call().content());
                 health.recordSuccess(heavy.healthScope());
                 return new AgentReply(better, brainLabel(heavy));
             }
@@ -170,14 +208,19 @@ public class AgentService {
             // model returns empty text, and the user is handed a blank bubble
             // with no clue anything happened. Treat silence as a failure and
             // let another engine answer.
+            if (isBlank(reply) && turn.actions().any()) {
+                // It did the work and only forgot to say so. Another engine would do it again.
+                health.recordSuccess(resolved.healthScope());
+                return new AgentReply(whatWasDone(turn), brainLabel(resolved));
+            }
             if (isBlank(reply)) {
                 log.warn("Engine '{}' returned an empty reply — trying another engine", resolved.id());
                 var second = access.failoverFor(user.id(), resolved.id(), hasImages(files));
                 if (second.isPresent()) {
                     var other = second.get();
                     chargeAllowance(user, other, charged);
-                    String retry = withFlakeRetry(() ->
-                            prepare(other, voice, user, conversationRef, message, files).call().content());
+                    startOver(turn);
+                    String retry = withFlakeRetry(turn, () -> request(other, turn).call().content());
                     if (!isBlank(retry)) {
                         health.recordSuccess(other.healthScope());
                         return new AgentReply(retry, brainLabel(other));
@@ -188,6 +231,8 @@ public class AgentService {
             }
             health.recordSuccess(resolved.healthScope(), System.currentTimeMillis() - startedAt);
             return new AgentReply(reply, brainLabel(resolved));
+        } catch (ResponseStatusException e) {
+            throw e; // Sahayak's own answer (such as "limit reached"), not an engine failure
         } catch (RuntimeException e) {
             // Record the failure either way; then, if this is the kind of
             // outage another engine can cover (quota/down/retired model),
@@ -197,8 +242,10 @@ public class AgentService {
             // not enough: a dead own key followed by a misbehaving Gemini left
             // the person with an error while Groq sat idle and healthy.
             var tried = new java.util.HashSet<String>(java.util.Set.of(resolved.id()));
-            String failedId = resolved.id();
-            for (int hop = 0; hop < MAX_FAILOVERS && failoverWorthy(recorded.category()); hop++) {
+            var last = resolved;
+            // Never after an action: the next engine would send the same email again.
+            for (int hop = 0; hop < MAX_FAILOVERS && failoverWorthy(recorded.category())
+                    && !turn.actions().any(); hop++) {
                 var next = access.failoverFor(user.id(), tried, hasImages(files));
                 if (next.isEmpty()) {
                     break;
@@ -206,20 +253,23 @@ public class AgentService {
                 var fallback = next.get();
                 tried.add(fallback.id());
                 log.warn("Engine '{}' failed ({}) — failing over to '{}'",
-                        failedId, recorded.category(), fallback.id());
+                        last.id(), recorded.category(), fallback.id());
+                last = fallback;
                 // The fallback may be a SERVER key even though the first choice was
                 // the user's own. Without this, anyone whose own key ran dry became
                 // an uncapped consumer of the shared pool.
                 charged = chargeAllowance(user, fallback, charged);
+                startOver(turn);
                 try {
-                    String reply = withFlakeRetry(() ->
-                            prepare(fallback, voice, user, conversationRef, message, files).call().content());
+                    String reply = withFlakeRetry(turn, () -> request(fallback, turn).call().content());
                     health.recordSuccess(fallback.healthScope());
                     return new AgentReply(reply, brainLabel(fallback));
                 } catch (RuntimeException e2) {
                     recorded = health.failure(fallback.healthScope(), fallback.label(), e2);
-                    failedId = fallback.id();
                 }
+            }
+            if (turn.actions().any()) {
+                return new AgentReply(whatWasDone(turn), brainLabel(last));
             }
             throw recorded;
         }
@@ -228,31 +278,35 @@ public class AgentService {
     /** How many other engines one message may fall back to after the first fails. */
     private static final int MAX_FAILOVERS = 2;
 
-    /** What a streamed turn needs in order to hand itself to another engine. */
-    private record StreamTurn(AuthenticatedUser user, String conversationRef, String message,
-                              List<StoredFile> files, boolean voice, AtomicBoolean emitted,
+    /** How long a streamed reply may stay silent before we stop waiting for it. */
+    private static final Duration STALL_LIMIT = Duration.ofSeconds(120);
+
+    /** What a streamed message also needs in order to hand itself to another engine. */
+    private record StreamTurn(Turn turn, AtomicBoolean emitted,
                               java.util.concurrent.atomic.AtomicReference<String> answering,
                               java.util.Set<String> tried) {
     }
 
     /**
      * Streaming failover. Only before ANY token has reached the person (so they
-     * never see half an answer from two engines), and only for outages another
-     * engine can cover: the healthiest engine not yet tried takes the turn, up
-     * to MAX_FAILOVERS times, and the brain tag follows it.
+     * never see half an answer from two engines), never after an action (so
+     * nothing is sent or posted twice), and only for outages another engine can
+     * cover: the healthiest engine not yet tried takes the turn, up to
+     * MAX_FAILOVERS times, and the brain tag follows it.
      */
-    private Flux<String> streamFailover(Throwable e, StreamTurn turn, String failedId, boolean charged,
+    private Flux<String> streamFailover(Throwable e, StreamTurn stream, String failedId, boolean charged,
                                         int hopsLeft) {
-        if (hopsLeft <= 0 || turn.emitted().get() || !(e instanceof ProviderException recorded)
-                || !failoverWorthy(recorded.category())) {
+        Turn turn = stream.turn();
+        if (hopsLeft <= 0 || stream.emitted().get() || turn.actions().any()
+                || !(e instanceof ProviderException recorded) || !failoverWorthy(recorded.category())) {
             return Flux.error(e);
         }
-        var next = access.failoverFor(turn.user().id(), turn.tried(), hasImages(turn.files()));
+        var next = access.failoverFor(turn.user().id(), stream.tried(), hasImages(turn.files()));
         if (next.isEmpty()) {
             return Flux.error(e);
         }
         var fallback = next.get();
-        turn.tried().add(fallback.id());
+        stream.tried().add(fallback.id());
         log.warn("Engine '{}' failed ({}) — failing over to '{}' (stream)",
                 failedId, recorded.category(), fallback.id());
         boolean paid;
@@ -260,24 +314,24 @@ public class AgentService {
             // same shared-pool charge as the non-streaming path; if they are
             // out for today this surfaces as the limit message, not a crash
             paid = chargeAllowance(turn.user(), fallback, charged);
-        } catch (org.springframework.web.server.ResponseStatusException walled) {
+        } catch (ResponseStatusException walled) {
             return Flux.error(walled);
         }
         final boolean chargedNow = paid;
-        Flux<String> stream;
+        startOver(turn);
+        Flux<String> words;
         try {
-            stream = prepare(fallback, turn.voice(), turn.user(), turn.conversationRef(), turn.message(),
-                    turn.files()).stream().content();
+            words = request(fallback, turn).stream().content();
         } catch (RuntimeException e2) {
             return streamFailover(health.failure(fallback.healthScope(), fallback.label(), e2),
-                    turn, fallback.id(), chargedNow, hopsLeft - 1);
+                    stream, fallback.id(), chargedNow, hopsLeft - 1);
         }
-        turn.answering().set(brainLabel(fallback));
-        return stream
-                .doOnNext(t -> turn.emitted().set(true))
+        stream.answering().set(brainLabel(fallback));
+        return words
+                .doOnNext(t -> stream.emitted().set(true))
                 .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
                 .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2))
-                .onErrorResume(e2 -> streamFailover(e2, turn, fallback.id(), chargedNow, hopsLeft - 1));
+                .onErrorResume(e2 -> streamFailover(e2, stream, fallback.id(), chargedNow, hopsLeft - 1));
     }
 
     /** "auto" → the smart router picks the lane; anything else resolves as before. */
@@ -299,7 +353,7 @@ public class AgentService {
         if (alreadyCharged) {
             return true;
         }
-        if (!usage.enabled() || !resolved.drawsOnServerPool() || usage.exempt(user.email())) {
+        if (!usesSharedMessages(user, resolved)) {
             return false;
         }
         if (!usage.hasRemaining(user.id())) {
@@ -307,21 +361,26 @@ public class AgentService {
                     .anyMatch(ProviderAccessService.AccessOption::ownKey);
             log.info("User {} hit the daily shared-pool allowance ({}), ownKey={}",
                     user.id(), usage.cap(), hasOwnKey);
-            throw new org.springframework.web.server.ResponseStatusException(
+            throw new ResponseStatusException(
                     org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, usage.wallMessage(hasOwnKey));
         }
         usage.record(user.id());
         return true;
     }
 
-    private ProviderAccessService.ResolvedProvider resolveLane(Long userId, String provider,
+    /** Does answering this way count against the person's shared messages for today? */
+    private boolean usesSharedMessages(AuthenticatedUser user, ProviderAccessService.ResolvedProvider engine) {
+        return usage.enabled() && engine.drawsOnServerPool() && !usage.exempt(user.email());
+    }
+
+    private ProviderAccessService.ResolvedProvider resolveLane(AuthenticatedUser user, String provider,
                                                                String message, List<StoredFile> files) {
-        if (ProviderAccessService.AUTO_ID.equalsIgnoreCase(provider == null ? "" : provider.trim())) {
-            var lane = access.resolveAuto(userId, message, !files.isEmpty());
-            log.info("Auto router picked '{}' lane", lane.id());
-            return lane;
+        if (!ProviderAccessService.AUTO_ID.equalsIgnoreCase(provider == null ? "" : provider.trim())) {
+            return access.resolve(user.id(), provider);
         }
-        return access.resolve(userId, provider);
+        var lane = access.resolveAuto(user.id(), message, !files.isEmpty());
+        log.info("Auto router picked '{}' lane", lane.id());
+        return lane;
     }
 
     /** What the UI shows as "who answered": engine + the concrete model. */
@@ -366,14 +425,15 @@ public class AgentService {
      * provider 400s the whole turn (Groq: "tool_use_failed"). The request was
      * fine — a single invisible retry almost always succeeds.
      */
-    private static String withFlakeRetry(Supplier<String> call) {
+    private String withFlakeRetry(Turn turn, Supplier<String> call) {
         try {
             return call.get();
         } catch (RuntimeException e) {
-            if (AiErrorClassifier.classify(e) != AiErrorCategory.TOOL_CALL_FLAKE) {
+            if (AiErrorClassifier.classify(e) != AiErrorCategory.TOOL_CALL_FLAKE || turn.actions().any()) {
                 throw e;
             }
             log.info("Model fumbled a tool call — retrying the turn once");
+            startOver(turn);
             return call.get();
         }
     }
@@ -383,7 +443,7 @@ public class AgentService {
                                   boolean voice,
                                   List<Long> attachmentIds) {
         List<StoredFile> files = attachmentService.fetchAll(user.id(), attachmentIds);
-        var chosen = resolveLane(user.id(), provider, message, files);
+        var chosen = resolveLane(user, provider, message, files);
         // Quick lane runs BUFFERED, not streamed: a small model's leaked
         // tool-call junk must be caught (and escalated) before the user sees
         // a single token. Quick replies are short — nothing is lost.
@@ -391,15 +451,18 @@ public class AgentService {
             AgentReply result = chat(user, conversationRef, message, provider, voice, attachmentIds);
             return new StreamReply(result::brain, Flux.just(result.reply()));
         }
+        // Before any engine is asked, for the same reason as in chat().
+        String memoryKey = conversationService.resolveMemoryKey(user.id(), conversationRef, message);
         var resolved = routeForImages(user.id(), chosen, files);
         boolean charged = chargeAllowance(user, resolved, false);
+        Turn turn = newTurn(user, memoryKey, message, files, voice, false);
         // (no vision preamble — the brain tag names the engine that answered;
         // a failover below swaps it before the first token goes out)
         var answering = new java.util.concurrent.atomic.AtomicReference<>(brainLabel(resolved));
         long streamStartedAt = System.currentTimeMillis();
         Flux<String> stream;
         try {
-            stream = prepare(resolved, voice, user, conversationRef, message, files).stream().content();
+            stream = request(resolved, turn).stream().content();
         } catch (RuntimeException e) {
             throw health.failure(resolved.healthScope(), resolved.label(), e);
         }
@@ -410,9 +473,12 @@ public class AgentService {
         Flux<String> primary = stream
                 .doOnNext(t -> emitted.set(true))
                 .retryWhen(Retry.max(1)
-                        .filter(e -> !emitted.get()
+                        .filter(e -> !emitted.get() && !turn.actions().any()
                                 && AiErrorClassifier.classify(e) == AiErrorCategory.TOOL_CALL_FLAKE)
-                        .doBeforeRetry(s -> log.info("Model fumbled a tool call — retrying the stream once")))
+                        .doBeforeRetry(s -> {
+                            log.info("Model fumbled a tool call — retrying the stream once");
+                            startOver(turn);
+                        }))
                 .doOnComplete(() -> health.recordSuccess(resolved.healthScope(),
                         System.currentTimeMillis() - streamStartedAt))
                 // records the failure AND wraps it as a classified ProviderException
@@ -421,15 +487,27 @@ public class AgentService {
         // Failover: if the engine died before ANY token reached the user and
         // the outage is coverable (quota/down/retired model), answer with the
         // next best engine instead — the brain tag then names that engine.
-        var turn = new StreamTurn(user, conversationRef, message, files, voice, emitted, answering,
+        var streamTurn = new StreamTurn(turn, emitted, answering,
                 new java.util.HashSet<>(java.util.Set.of(resolved.id())));
         Flux<String> withFailover = primary.onErrorResume(e ->
-                streamFailover(e, turn, resolved.id(), charged, MAX_FAILOVERS));
+                streamFailover(e, streamTurn, resolved.id(), charged, MAX_FAILOVERS));
         // Same silence problem as the non-streaming path: a stream can complete
         // without ever emitting a token, leaving an empty bubble on screen.
         // Say something rather than nothing.
         Flux<String> finalStream = withFailover
-                .switchIfEmpty(Flux.just("I couldn't put that into words just now — please send it again."));
+                .switchIfEmpty(Flux.defer(() -> Flux.just(turn.actions().any()
+                        ? whatWasDone(turn)
+                        : "I couldn't put that into words just now — please send it again.")))
+                .timeout(STALL_LIMIT)
+                .onErrorResume(e -> {
+                    // First make sure a slow engine can't still send something
+                    // after the person was told to try again. Then, if something
+                    // was already done, say what instead of showing an error.
+                    turn.actions().close();
+                    return turn.actions().any()
+                            ? Flux.just((emitted.get() ? "\n\n" : "") + whatWasDone(turn))
+                            : Flux.error(e);
+                });
         return new StreamReply(answering::get, finalStream);
     }
 
@@ -458,30 +536,27 @@ public class AgentService {
         }
         String message = "Automated run of scheduled task #%d. Execute this instruction now: %s"
                 .formatted(task.getId(), task.getInstruction());
+        Turn turn = newTurn(user, "u" + user.id() + ":task-" + task.getId(), message, List.of(), false, true);
         try {
-            String result = withFlakeRetry(() -> request(resolved, user,
-                    "u" + user.id() + ":task-" + task.getId(), message, true, false, List.of()).call().content());
+            String result = withFlakeRetry(turn, () -> request(resolved, turn).call().content());
             health.recordSuccess(resolved.healthScope());
             return result;
         } catch (RuntimeException e) {
             // the friendly classified message becomes the task's stored result
-            throw health.failure(resolved.healthScope(), resolved.label(), e);
+            ProviderException failure = health.failure(resolved.healthScope(), resolved.label(), e);
+            if (turn.actions().any()) {
+                throw new PartlyDoneException(turn.actions().stoppedEarly(), failure);
+            }
+            startOver(turn); // the task may run again later: don't pile up copies of it
+            throw failure;
         }
     }
 
-    private ChatClient.ChatClientRequestSpec prepare(ProviderAccessService.ResolvedProvider resolved,
-                                                     boolean voice,
-                                                     AuthenticatedUser user, String conversationRef, String message,
-                                                     List<StoredFile> files) {
-        String memoryKey = conversationService.resolveMemoryKey(user.id(), conversationRef, message);
-        return request(resolved, user, memoryKey, message, false, voice, files);
-    }
-
-    private ChatClient.ChatClientRequestSpec request(ProviderAccessService.ResolvedProvider resolved,
-                                                     AuthenticatedUser user,
-                                                     String memoryKey, String userMessage, boolean automatedRun,
-                                                     boolean voice,
-                                                     List<StoredFile> files) {
+    private ChatClient.ChatClientRequestSpec request(ProviderAccessService.ResolvedProvider resolved, Turn turn) {
+        AuthenticatedUser user = turn.user();
+        String memoryKey = turn.memoryKey();
+        String userMessage = turn.message();
+        List<StoredFile> files = turn.files();
         // Attached images go to the model as real image input (Spring AI Media),
         // never as a "file path" the model would have to pretend to open.
         List<Media> images = files.stream()
@@ -493,7 +568,8 @@ public class AgentService {
 
         var spec = resolved.client().prompt()
                 .system(Prompts.system(user, connectionService.promptSummary(user.id()),
-                        notesSummary(user.id()), automatedRun, resolved.toolCapable(), resolved.liteTools(), voice))
+                        notesSummary(user.id()), turn.automatedRun(), resolved.toolCapable(), resolved.liteTools(),
+                        turn.voice()))
                 .user(u -> {
                     u.text(text);
                     if (!images.isEmpty()) {
@@ -545,12 +621,14 @@ public class AgentService {
         connectionService.googleCalendarAccount(user.id())
                 .ifPresent(account -> tools.add(new GoogleCalendarTools(googleCalendarService, connectionService,
                         activityService, user.id(), account)));
-        spec = spec.tools(tools.toArray());
+        // Watched, so that once something was sent or posted, this message never starts over.
+        spec = spec.toolCallbacks(turn.actions().watch(ToolCallbacks.from(tools.toArray())));
 
         // MCP apps (com.sahayak.mcp): extra tools imported live from official
         // servers. Triple-gated — message must be about the app, the user must
         // have it connected, and only the catalog's allowlist gets through — so
         // a message that isn't about them pays zero tokens for them.
+        // All of them only read, so they are not watched. A tool that writes must be.
         var mcpTools = mcpToolService.toolsFor(user.id(), userMessage);
         if (!mcpTools.isEmpty()) {
             spec = spec.toolCallbacks(mcpTools);
