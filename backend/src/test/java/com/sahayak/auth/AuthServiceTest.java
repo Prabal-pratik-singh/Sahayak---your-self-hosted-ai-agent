@@ -21,6 +21,8 @@ import static org.mockito.Mockito.when;
 
 class AuthServiceTest {
 
+    private static final String HOME = "49.36.10.20";
+
     private final UserRepository userRepository = mock(UserRepository.class);
     private final AuthTokenRepository tokenRepository = mock(AuthTokenRepository.class);
     private final PasswordResetTokenRepository resetRepository = mock(PasswordResetTokenRepository.class);
@@ -73,7 +75,7 @@ class AuthServiceTest {
         when(userRepository.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.of(user));
 
         var e = assertThrows(ResponseStatusException.class,
-                () -> service.login("a@b.com", "wrong-password"));
+                () -> service.login("a@b.com", "wrong-password", HOME));
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatusCode());
     }
 
@@ -91,10 +93,10 @@ class AuthServiceTest {
     void repeatedWrongPasswordsLockTheEmailForAWhile() {
         knownUser();
         for (int i = 0; i < 10; i++) {
-            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password", HOME));
         }
 
-        var e = assertThrows(ResponseStatusException.class, () -> service.login("A@B.com ", "right-password"));
+        var e = assertThrows(ResponseStatusException.class, () -> service.login("A@B.com ", "right-password", HOME));
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, e.getStatusCode());
     }
 
@@ -103,11 +105,11 @@ class AuthServiceTest {
     void aSuccessfulLoginClearsEarlierMistakes() {
         knownUser();
         for (int i = 0; i < 9; i++) {
-            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+            assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password", HOME));
         }
-        service.login("a@b.com", "right-password");
+        service.login("a@b.com", "right-password", HOME);
 
-        var e = assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password"));
+        var e = assertThrows(ResponseStatusException.class, () -> service.login("a@b.com", "wrong-password", HOME));
         assertEquals(HttpStatus.UNAUTHORIZED, e.getStatusCode(), "the count started over");
     }
 
@@ -118,7 +120,7 @@ class AuthServiceTest {
         when(systemMail.configured()).thenReturn(true);
 
         for (int i = 0; i < 6; i++) {
-            service.requestReset("a@b.com");
+            service.requestReset("a@b.com", HOME);
         }
 
         org.mockito.Mockito.verify(systemMail, org.mockito.Mockito.times(3))
@@ -133,7 +135,7 @@ class AuthServiceTest {
         user.setPasswordHash(encoder.encode("right-password"));
         when(userRepository.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.of(user));
 
-        var result = service.login("a@b.com", "right-password");
+        var result = service.login("a@b.com", "right-password", HOME);
 
         assertFalse(result.token().isBlank());
         assertEquals(1L, result.user().getId());

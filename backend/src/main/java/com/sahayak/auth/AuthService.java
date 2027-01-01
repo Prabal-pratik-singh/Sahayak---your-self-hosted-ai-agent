@@ -16,8 +16,6 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class AuthService {
@@ -26,17 +24,20 @@ public class AuthService {
     private static final Duration RESET_LIFETIME = Duration.ofHours(1);
 
     /**
-     * Guessing guard: after this many wrong passwords for one email within
-     * ATTEMPT_WINDOW, that email must wait — counted per email, not per IP,
-     * because behind the tunnel/proxy every request arrives from the same address.
+     * Guessing guard: wrong passwords allowed per ATTEMPT_WINDOW. Counted for one
+     * email FROM ONE VISITOR, never for the email alone: otherwise anyone who
+     * knows your email could lock you out by typing wrong passwords for it.
      */
     private static final int MAX_FAILED_LOGINS = 10;
-    /** Reset emails per address per ATTEMPT_WINDOW — "forgot password" must not flood an inbox. */
+    /** And for one visitor across all emails, so nobody can try one password on many accounts. */
+    private static final int MAX_FAILED_LOGINS_PER_VISITOR = 50;
+    /** Reset emails to one inbox: a few per visitor, and a cap for everyone together. */
     private static final int MAX_RESET_EMAILS = 3;
+    private static final int MAX_RESET_EMAILS_PER_INBOX = 10;
     private static final Duration ATTEMPT_WINDOW = Duration.ofMinutes(15);
 
-    private final AttemptCounter failedLogins = new AttemptCounter(ATTEMPT_WINDOW);
-    private final AttemptCounter resetEmails = new AttemptCounter(ATTEMPT_WINDOW);
+    private final AttemptLimiter failedLogins = new AttemptLimiter(ATTEMPT_WINDOW);
+    private final AttemptLimiter resetEmails = new AttemptLimiter(ATTEMPT_WINDOW);
 
     private final UserRepository userRepository;
     private final AuthTokenRepository tokenRepository;
@@ -83,19 +84,23 @@ public class AuthService {
         return new AuthResult(issueToken(user), user);
     }
 
-    public AuthResult login(String email, String password) {
-        String key = email.trim().toLowerCase();
-        if (failedLogins.count(key) >= MAX_FAILED_LOGINS) {
+    /** @param visitor where the request comes from, see {@link com.sahayak.common.ClientAddress} */
+    public AuthResult login(String email, String password, String visitor) {
+        String guesser = emailKey(email) + visitor;
+        // Both tries are taken before the slow password check, so a burst of
+        // guesses sent at the same moment can't slip past the limit.
+        if (!failedLogins.take(guesser, MAX_FAILED_LOGINS)
+                || !failedLogins.take(visitor, MAX_FAILED_LOGINS_PER_VISITOR)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many wrong passwords for this email — wait 15 minutes, or use \"Forgot password\".");
+                    "Too many wrong passwords — wait 15 minutes, or use \"Forgot password\".");
         }
         Optional<User> match = userRepository.findByEmailIgnoreCase(email.trim())
                 .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()));
         if (match.isEmpty()) {
-            failedLogins.add(key);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password.");
         }
-        failedLogins.clear(key);
+        failedLogins.clear(guesser);
+        failedLogins.giveBack(visitor); // the right password is not a failed try
         User user = match.get();
         if (user.isDisabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -133,17 +138,17 @@ public class AuthService {
      * a mailbox we say so honestly — the owner can still hand out a reset
      * link from the admin panel.
      */
-    public String requestReset(String email) {
+    public String requestReset(String email, String visitor) {
         if (!systemMail.configured()) {
             return "This server cannot send reset emails. Ask the server owner to generate a "
                     + "reset link for you (Settings → Admin), or to set APP_MAIL_* on the server.";
         }
         String reply = "If an account exists for that email, a reset link is on its way. It expires in 1 hour.";
-        String key = email.trim().toLowerCase();
-        if (resetEmails.count(key) >= MAX_RESET_EMAILS) {
+        // Per visitor first, so a stranger can't use up the owner's own reset emails.
+        if (!resetEmails.take(emailKey(email) + visitor, MAX_RESET_EMAILS)
+                || !resetEmails.take(emailKey(email), MAX_RESET_EMAILS_PER_INBOX)) {
             return reply; // same answer as always: never reveal anything about the account
         }
-        resetEmails.add(key);
         userRepository.findByEmailIgnoreCase(email.trim())
                 .filter(u -> !u.isDisabled())
                 .ifPresent(user -> systemMail.sendPasswordReset(user.getEmail(), createResetLink(user)));
@@ -177,6 +182,8 @@ public class AuthService {
         userRepository.save(user);
         resetRepository.delete(token);
         tokenRepository.deleteByUserId(user.getId());
+        // We tell locked-out people to reset their password, so that has to unlock them.
+        failedLogins.clearAll(emailKey(user.getEmail()));
     }
 
     public void logout(String rawToken) {
@@ -214,44 +221,8 @@ public class AuthService {
         resetEmails.prune();
     }
 
-    /**
-     * Attempts per key in a fixed time window, in memory — like RateLimiter,
-     * this assumes a single backend instance. prune() drops finished windows
-     * so a spray of made-up emails can't grow the map forever.
-     */
-    private static final class AttemptCounter {
-
-        private record Window(long startedAt, AtomicInteger count) {
-        }
-
-        private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
-        private final long windowMillis;
-
-        AttemptCounter(Duration window) {
-            this.windowMillis = window.toMillis();
-        }
-
-        int count(String key) {
-            Window window = windows.get(key);
-            return window == null || expired(window) ? 0 : window.count().get();
-        }
-
-        void add(String key) {
-            windows.compute(key, (k, old) -> old == null || expired(old)
-                    ? new Window(System.currentTimeMillis(), new AtomicInteger(1))
-                    : new Window(old.startedAt(), new AtomicInteger(old.count().get() + 1)));
-        }
-
-        void clear(String key) {
-            windows.remove(key);
-        }
-
-        void prune() {
-            windows.values().removeIf(this::expired);
-        }
-
-        private boolean expired(Window window) {
-            return System.currentTimeMillis() - window.startedAt() >= windowMillis;
-        }
+    /** Start of every limiter key that belongs to one email. */
+    private static String emailKey(String email) {
+        return email.trim().toLowerCase() + "|";
     }
 }
