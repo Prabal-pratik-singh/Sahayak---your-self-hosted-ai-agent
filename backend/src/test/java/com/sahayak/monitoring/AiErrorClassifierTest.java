@@ -28,6 +28,17 @@ class AiErrorClassifierTest {
         assertEquals(AiErrorCategory.TIMEOUT, AiErrorClassifier.classify(e));
     }
 
+    /**
+     * Spring AI's Gemini client crashes with "No value present" on a reply chunk
+     * that lacks modelVersion. That is the engine misbehaving — another engine
+     * must take over instead of the person seeing an error.
+     */
+    @Test
+    void aMalformedReplyFromTheEngineCountsAsTheEngineBeingDown() {
+        var e = new RuntimeException(new java.util.NoSuchElementException("No value present"));
+        assertEquals(AiErrorCategory.PROVIDER_DOWN, AiErrorClassifier.classify(e));
+    }
+
     /** Out of money must behave like out of capacity: fail over, don't dead-end. */
     @Test
     void classifiesEmptyBalanceAsQuota() {

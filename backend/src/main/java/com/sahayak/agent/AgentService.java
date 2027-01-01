@@ -193,29 +193,91 @@ public class AgentService {
             // outage another engine can cover (quota/down/retired model),
             // answer with the next best engine instead of erroring.
             ProviderException recorded = health.failure(resolved.healthScope(), resolved.label(), e);
-            var second = failoverWorthy(recorded.category())
-                    ? access.failoverFor(user.id(), resolved.id(), hasImages(files))
-                    : java.util.Optional.<ProviderAccessService.ResolvedProvider>empty();
-            if (second.isEmpty()) {
-                throw recorded;
+            // Up to MAX_FAILOVERS other engines, healthiest first. One hop was
+            // not enough: a dead own key followed by a misbehaving Gemini left
+            // the person with an error while Groq sat idle and healthy.
+            var tried = new java.util.HashSet<String>(java.util.Set.of(resolved.id()));
+            String failedId = resolved.id();
+            for (int hop = 0; hop < MAX_FAILOVERS && failoverWorthy(recorded.category()); hop++) {
+                var next = access.failoverFor(user.id(), tried, hasImages(files));
+                if (next.isEmpty()) {
+                    break;
+                }
+                var fallback = next.get();
+                tried.add(fallback.id());
+                log.warn("Engine '{}' failed ({}) — failing over to '{}'",
+                        failedId, recorded.category(), fallback.id());
+                // The fallback may be a SERVER key even though the first choice was
+                // the user's own. Without this, anyone whose own key ran dry became
+                // an uncapped consumer of the shared pool.
+                charged = chargeAllowance(user, fallback, charged);
+                try {
+                    String reply = withFlakeRetry(() ->
+                            prepare(fallback, voice, user, conversationRef, message, files).call().content());
+                    health.recordSuccess(fallback.healthScope());
+                    return new AgentReply(reply, brainLabel(fallback));
+                } catch (RuntimeException e2) {
+                    recorded = health.failure(fallback.healthScope(), fallback.label(), e2);
+                    failedId = fallback.id();
+                }
             }
-            var fallback = second.get();
-            log.warn("Engine '{}' failed ({}) — failing over to '{}'",
-                    resolved.id(), recorded.category(), fallback.id());
-            // The fallback may be a SERVER key even though the first choice was
-            // the user's own. Without this, anyone whose own key ran dry became
-            // an uncapped consumer of the shared pool.
-            chargeAllowance(user, fallback, charged);
-
-            try {
-                String reply = withFlakeRetry(() ->
-                        prepare(fallback, voice, user, conversationRef, message, files).call().content());
-                health.recordSuccess(fallback.healthScope());
-                return new AgentReply(reply, brainLabel(fallback));
-            } catch (RuntimeException e2) {
-                throw health.failure(fallback.healthScope(), fallback.label(), e2);
-            }
+            throw recorded;
         }
+    }
+
+    /** How many other engines one message may fall back to after the first fails. */
+    private static final int MAX_FAILOVERS = 2;
+
+    /** What a streamed turn needs in order to hand itself to another engine. */
+    private record StreamTurn(AuthenticatedUser user, String conversationRef, String message,
+                              List<StoredFile> files, boolean voice, AtomicBoolean emitted,
+                              java.util.concurrent.atomic.AtomicReference<String> answering,
+                              java.util.Set<String> tried) {
+    }
+
+    /**
+     * Streaming failover. Only before ANY token has reached the person (so they
+     * never see half an answer from two engines), and only for outages another
+     * engine can cover: the healthiest engine not yet tried takes the turn, up
+     * to MAX_FAILOVERS times, and the brain tag follows it.
+     */
+    private Flux<String> streamFailover(Throwable e, StreamTurn turn, String failedId, boolean charged,
+                                        int hopsLeft) {
+        if (hopsLeft <= 0 || turn.emitted().get() || !(e instanceof ProviderException recorded)
+                || !failoverWorthy(recorded.category())) {
+            return Flux.error(e);
+        }
+        var next = access.failoverFor(turn.user().id(), turn.tried(), hasImages(turn.files()));
+        if (next.isEmpty()) {
+            return Flux.error(e);
+        }
+        var fallback = next.get();
+        turn.tried().add(fallback.id());
+        log.warn("Engine '{}' failed ({}) — failing over to '{}' (stream)",
+                failedId, recorded.category(), fallback.id());
+        boolean paid;
+        try {
+            // same shared-pool charge as the non-streaming path; if they are
+            // out for today this surfaces as the limit message, not a crash
+            paid = chargeAllowance(turn.user(), fallback, charged);
+        } catch (org.springframework.web.server.ResponseStatusException walled) {
+            return Flux.error(walled);
+        }
+        final boolean chargedNow = paid;
+        Flux<String> stream;
+        try {
+            stream = prepare(fallback, turn.voice(), turn.user(), turn.conversationRef(), turn.message(),
+                    turn.files()).stream().content();
+        } catch (RuntimeException e2) {
+            return streamFailover(health.failure(fallback.healthScope(), fallback.label(), e2),
+                    turn, fallback.id(), chargedNow, hopsLeft - 1);
+        }
+        turn.answering().set(brainLabel(fallback));
+        return stream
+                .doOnNext(t -> turn.emitted().set(true))
+                .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
+                .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2))
+                .onErrorResume(e2 -> streamFailover(e2, turn, fallback.id(), chargedNow, hopsLeft - 1));
     }
 
     /** "auto" → the smart router picks the lane; anything else resolves as before. */
@@ -359,34 +421,10 @@ public class AgentService {
         // Failover: if the engine died before ANY token reached the user and
         // the outage is coverable (quota/down/retired model), answer with the
         // next best engine instead — the brain tag then names that engine.
-        Flux<String> withFailover = primary.onErrorResume(e -> {
-            if (emitted.get() || !(e instanceof ProviderException recorded)
-                    || !failoverWorthy(recorded.category())) {
-                return Flux.error(e);
-            }
-            var second = access.failoverFor(user.id(), resolved.id(), hasImages(files));
-            if (second.isEmpty()) {
-                return Flux.error(e);
-            }
-            var fallback = second.get();
-            log.warn("Engine '{}' failed ({}) — failing over to '{}' (stream)",
-                    resolved.id(), recorded.category(), fallback.id());
-            Flux<String> secondStream;
-            try {
-                // same shared-pool charge as the non-streaming path; if they are
-                // out for today this surfaces as the limit message, not a crash
-                chargeAllowance(user, fallback, charged);
-                secondStream = prepare(fallback, voice, user, conversationRef, message, files).stream().content();
-            } catch (org.springframework.web.server.ResponseStatusException walled) {
-                return Flux.error(walled);
-            } catch (RuntimeException e2) {
-                return Flux.error(health.failure(fallback.healthScope(), fallback.label(), e2));
-            }
-            answering.set(brainLabel(fallback));
-            return Flux.from(secondStream
-                            .doOnComplete(() -> health.recordSuccess(fallback.healthScope()))
-                            .onErrorMap(e2 -> health.failure(fallback.healthScope(), fallback.label(), e2)));
-        });
+        var turn = new StreamTurn(user, conversationRef, message, files, voice, emitted, answering,
+                new java.util.HashSet<>(java.util.Set.of(resolved.id())));
+        Flux<String> withFailover = primary.onErrorResume(e ->
+                streamFailover(e, turn, resolved.id(), charged, MAX_FAILOVERS));
         // Same silence problem as the non-streaming path: a stream can complete
         // without ever emitting a token, leaving an empty bubble on screen.
         // Say something rather than nothing.

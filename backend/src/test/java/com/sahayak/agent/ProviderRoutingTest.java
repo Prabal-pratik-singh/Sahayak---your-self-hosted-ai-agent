@@ -5,6 +5,7 @@ import com.sahayak.monitoring.ProviderHealthService;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -100,12 +101,57 @@ class ProviderRoutingTest {
         when(health.usable(anyString())).thenReturn(true);
         when(health.avgMillis(anyString(), anyLong())).thenReturn(1000L);
         var access = new ProviderAccessService(mock(AiModelRegistry.class), factory, userKeys, ollama, health,
-                "server-groq-key", "llama-3.1-8b-instant");
+                "server-groq-key", "openai/gpt-oss-20b");
 
         var lane = access.resolveAuto(7L, "hi", false);
 
         assertEquals("groq", lane.id());
         assertFalse(lane.drawsOnServerPool(), "their own key — must not count against the shared allowance");
+    }
+
+    /**
+     * User 7 has their own Mistral key (it just failed: out of credit); the
+     * server has Gemini (also failing) and Groq (healthy).
+     */
+    private ProviderAccessService accessWithOneBrokenOwnKey(ProviderHealthService health) {
+        var registry = mock(AiModelRegistry.class);
+        var factory = mock(ChatClientFactory.class);
+        var userKeys = mock(UserAiKeyService.class);
+        when(userKeys.providersOf(7L)).thenReturn(Set.of("mistral"));
+        when(userKeys.clientFor(7L, "mistral")).thenReturn(Optional.of(mock(ChatClient.class)));
+        for (String id : List.of("gemini", "groq")) {
+            when(registry.has(id)).thenReturn(true);
+            when(registry.clientOf(id)).thenReturn(mock(ChatClient.class));
+        }
+        when(factory.known(anyString())).thenReturn(true);
+        when(factory.toolCapable(anyString())).thenReturn(true);
+        when(health.usable(anyString())).thenReturn(true);
+        when(health.usable("mistral:u7")).thenReturn(false);
+        when(health.usable("gemini")).thenReturn(false);
+        when(health.avgMillis(anyString(), anyLong())).thenReturn(1000L);
+        return new ProviderAccessService(registry, factory, userKeys, mock(OllamaService.class), health,
+                "", "openai/gpt-oss-20b");
+    }
+
+    /** A key that keeps failing must not be asked first on every message just because it's yours. */
+    @Test
+    void autoPrefersAHealthyEngineOverTheUsersOwnBrokenKey() {
+        var access = accessWithOneBrokenOwnKey(mock(ProviderHealthService.class));
+
+        var lane = access.resolveAuto(7L, "what is the capital of France and why", false);
+
+        assertEquals("groq", lane.id());
+    }
+
+    /** The backup after a failure is the healthiest engine left, not simply the next one in the list. */
+    @Test
+    void failoverPicksAHealthyEngine() {
+        var access = accessWithOneBrokenOwnKey(mock(ProviderHealthService.class));
+
+        var backup = access.failoverFor(7L, "mistral", false);
+
+        assertTrue(backup.isPresent());
+        assertEquals("groq", backup.get().id());
     }
 
     @Test

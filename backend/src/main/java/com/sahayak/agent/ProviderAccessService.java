@@ -147,7 +147,7 @@ public class ProviderAccessService {
                                  com.sahayak.monitoring.ProviderHealthService health,
                                  @org.springframework.beans.factory.annotation.Value("${app.groq.api-key:}")
                                  String serverGroqKey,
-                                 @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:llama-3.1-8b-instant}")
+                                 @org.springframework.beans.factory.annotation.Value("${app.groq.light-model:openai/gpt-oss-20b}")
                                  String lightModel) {
         this.registry = registry;
         this.factory = factory;
@@ -204,10 +204,12 @@ public class ProviderAccessService {
      * behind it, which is most of the delay people feel. Ranking, in order:
      *
      * <ol>
-     *   <li><b>The user's own key</b> — their quota, no shared cost, no daily cap.</li>
      *   <li><b>Healthy over unhealthy</b> — an engine that just returned "rate
-     *       limited" is skipped instead of being asked again, so the slow path
-     *       is avoided rather than recovered from.</li>
+     *       limited" or "out of credit" is skipped instead of being asked again,
+     *       so the slow path is avoided rather than recovered from. This comes
+     *       before the user's own key: a dead own key used to be asked first on
+     *       every message.</li>
+     *   <li><b>The user's own key</b> — their quota, no shared cost, no daily cap.</li>
      *   <li><b>Measured speed</b> — the fastest engine on real replies wins;
      *       untried engines sit mid-pack so they still get sampled.</li>
      * </ol>
@@ -224,12 +226,23 @@ public class ProviderAccessService {
             return resolve(userId, null); // nothing tool-capable — keep old behaviour
         }
         AccessOption best = usable.stream()
-                .min(java.util.Comparator
-                        .comparing((AccessOption o) -> !o.ownKey())
-                        .thenComparing(o -> !health.usable(scopeOf(o, userId)))
+                .min(healthiestFirst(userId)
                         .thenComparingLong(o -> health.avgMillis(scopeOf(o, userId), UNMEASURED_MS)))
                 .orElseThrow();
         return resolve(userId, best.id());
+    }
+
+    /**
+     * Healthy engines first, then the user's own keys. Health comes first
+     * because an own key that is out of credit (Mistral answers 402) would
+     * otherwise be asked first on every single message, failing each time
+     * before another engine got a turn. A failing key drops back for ten
+     * minutes (ProviderHealthService) and is then tried again.
+     */
+    private java.util.Comparator<AccessOption> healthiestFirst(Long userId) {
+        return java.util.Comparator
+                .comparing((AccessOption o) -> !health.usable(scopeOf(o, userId)))
+                .thenComparing(o -> !o.ownKey());
     }
 
     /** Health is tracked per KEY: the server's own scope, or "id:uN" for a user's. */
@@ -347,11 +360,16 @@ public class ProviderAccessService {
      * engines. Empty when there is nothing to fall back to.
      */
     public Optional<ResolvedProvider> failoverFor(Long userId, String failedId, boolean needVision) {
+        return failoverFor(userId, Set.of(failedId), needVision);
+    }
+
+    /** The best engine not yet tried this turn: healthy first, then own keys, stable order after. */
+    public Optional<ResolvedProvider> failoverFor(Long userId, Set<String> alreadyTried, boolean needVision) {
         return optionsFor(userId).stream()
                 .filter(AccessOption::toolCapable)
                 .filter(o -> !needVision || o.visionCapable())
-                .filter(o -> !o.id().equals(failedId))
-                .sorted(java.util.Comparator.comparing(o -> !o.ownKey())) // own keys first, stable order after
+                .filter(o -> !alreadyTried.contains(o.id()))
+                .sorted(healthiestFirst(userId))
                 .findFirst()
                 .map(o -> resolve(userId, o.id()));
     }

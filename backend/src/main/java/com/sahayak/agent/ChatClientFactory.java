@@ -94,7 +94,7 @@ public class ChatClientFactory {
                              @Value("${app.cohere.model:command-a-03-2025}") String cohereModel,
                              @Value("${app.huggingface.model:meta-llama/Llama-3.3-70B-Instruct}") String huggingfaceModel,
                              @Value("${app.deepseek.model:deepseek-chat}") String deepseekModel,
-                             @Value("${app.openrouter.model:openai/gpt-oss-20b:free}") String openrouterModel) {
+                             @Value("${app.openrouter.model:nvidia/nemotron-3.5-lightning:free}") String openrouterModel) {
         this.memoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
         this.liteMemoryAdvisor = MessageChatMemoryAdvisor.builder(new LiteWindow(chatMemory)).build();
         this.anthropicModel = anthropicModel;

@@ -6,6 +6,26 @@ export const SpeechRecognitionImpl =
 
 export const speechSupported = Boolean(SpeechRecognitionImpl)
 
+// What each recognition error means for the person, in plain words. Codes not
+// listed here ("no-speech", "aborted") are normal and need no message.
+const SPEECH_ERRORS = {
+  'not-allowed':
+    'Microphone permission is blocked. Click the 🔒 icon in the address bar, allow the microphone, then try again.',
+  'service-not-allowed': 'This browser blocked its speech service. Use Chrome or Edge for voice.',
+  'audio-capture': 'No microphone was found. Plug one in or check your sound settings.',
+  // Chrome sends your voice to Google's speech service to turn it into text.
+  // Brave ships the same API with that service switched off, and some office
+  // or school networks block it — either way every attempt fails as "network".
+  network:
+    "The browser's speech service can't be reached. Brave and some networks block it — use Chrome or Edge, and check your internet.",
+  'language-not-supported':
+    "This browser can't recognise the chosen voice language. Pick another one in Settings → Voice.",
+}
+
+export function speechErrorText(code) {
+  return SPEECH_ERRORS[code] || null
+}
+
 export function speak(text, { rate = 1.05, lang, onStart, onEnd } = {}) {
   const synth = window.speechSynthesis
   if (!synth || !text) {

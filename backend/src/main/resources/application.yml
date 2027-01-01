@@ -101,7 +101,9 @@ app:
     model: ${GROQ_MODEL:openai/gpt-oss-120b}
     # Small fast model for the smart router's quick lane — a SEPARATE
     # free-quota bucket, so chit-chat stops draining the big model's limits.
-    light-model: ${GROQ_LIGHT_MODEL:llama-3.1-8b-instant}
+    # (llama-3.1-8b-instant was the default until Groq retired its Llama
+    # models in 2026 — every quick-lane call then failed with model_not_found.)
+    light-model: ${GROQ_LIGHT_MODEL:openai/gpt-oss-20b}
   cerebras:
     # https://cloud.cerebras.ai — free tier, very fast Llama models.
     api-key: ${CEREBRAS_API_KEY:}
@@ -131,11 +133,12 @@ app:
     # https://openrouter.ai/keys — many models, some free. The free models
     # can't use tools, so this engine is offered as CHAT-ONLY.
     api-key: ${OPENROUTER_API_KEY:}
-    # Which models are free here changes without warning — llama-3.3-70b was
-    # the default until OpenRouter made it paid-only ("use the paid slug
-    # instead"), which 404s every request. Verify a slug still answers before
-    # setting it: GET /api/v1/models and look for ids ending in ":free".
-    model: ${OPENROUTER_MODEL:openai/gpt-oss-20b:free}
+    # Which models are free here changes without warning — llama-3.3-70b and
+    # then openai/gpt-oss-20b:free were the default until OpenRouter made each
+    # paid-only ("use the paid slug instead"), which 404s every request. Verify
+    # a slug still answers before setting it: GET /api/v1/models and look for
+    # ids ending in ":free" (several free ones are often rate-limited upstream).
+    model: ${OPENROUTER_MODEL:nvidia/nemotron-3.5-lightning:free}
   # Long random string. Encrypts stored app passwords, tokens and BYOK keys —
   # changing it makes those unreadable (users reconnect); logins are unaffected.
   # If empty, one is generated and saved to <home>/.sahayak/app-secret.txt
