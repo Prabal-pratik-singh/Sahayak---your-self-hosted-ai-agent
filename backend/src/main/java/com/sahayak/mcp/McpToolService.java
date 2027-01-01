@@ -6,6 +6,10 @@ import com.sahayak.integrations.ConnectionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
+import org.springframework.boot.http.client.ClientHttpRequestFactorySettings;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
@@ -44,6 +48,9 @@ public class McpToolService {
 
     private static final Logger log = LoggerFactory.getLogger(McpToolService.class);
     private static final Duration SESSION_TTL = Duration.ofMinutes(30);
+    /** The chat waits while we talk to the server, so give up soon and answer without its tools. */
+    private static final Duration CONNECT_LIMIT = Duration.ofSeconds(5);
+    private static final Duration ANSWER_LIMIT = Duration.ofSeconds(15);
 
     /** One dialled server: the live wire, its imported (filtered+trimmed) menu, and its age. */
     private record Session(McpWireClient wire, List<ImportedTool> tools, Instant dialledAt) {
@@ -62,12 +69,24 @@ public class McpToolService {
     private final RestClient http;
     private final ConcurrentHashMap<String, Session> sessions = new ConcurrentHashMap<>();
 
+    @Autowired
     public McpToolService(McpServerCatalog catalog, ConnectionService connections,
                           ObjectMapper json, RestClient.Builder restClientBuilder) {
+        this(catalog, connections, json, restClientBuilder, CONNECT_LIMIT, ANSWER_LIMIT);
+    }
+
+    /** With other time limits, so tests don't have to wait for the real ones. */
+    McpToolService(McpServerCatalog catalog, ConnectionService connections, ObjectMapper json,
+                   RestClient.Builder restClientBuilder, Duration connectLimit, Duration answerLimit) {
         this.catalog = catalog;
         this.connections = connections;
         this.json = json;
-        this.http = restClientBuilder.build();
+        this.http = restClientBuilder
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(
+                        ClientHttpRequestFactorySettings.defaults()
+                                .withConnectTimeout(connectLimit)
+                                .withReadTimeout(answerLimit)))
+                .build();
     }
 
     /** The one public question: which MCP tools should this message carry? */
@@ -93,6 +112,25 @@ public class McpToolService {
         return out;
     }
 
+    /**
+     * Drops a user's open sessions. Each one holds their login, so this runs as
+     * soon as they disconnect an app or connect it with another account.
+     */
+    public void forget(Long userId) {
+        sessions.keySet().removeIf(key -> key.contains(":u" + userId + ":"));
+    }
+
+    /** Every 10 minutes: sessions nobody has used lately shouldn't keep a login in memory. */
+    @Scheduled(fixedDelay = 600_000, initialDelay = 600_000)
+    public void forgetStale() {
+        sessions.values().removeIf(Session::stale);
+    }
+
+    /** How many logins are in memory right now (for tests). */
+    int openSessions() {
+        return sessions.size();
+    }
+
     /** Is this app switched on for the user, i.e. do they have the login it needs? Used by the Integrations page. */
     public boolean connected(McpServerCatalog.McpApp app, Long userId) {
         return tokenFor(app, userId).isPresent();
@@ -110,23 +148,38 @@ public class McpToolService {
         // key includes a token fingerprint: reconnecting as a DIFFERENT GitHub
         // account must never reuse the old account's live session
         String key = app.id() + ":u" + userId + ":" + fingerprint(token);
-        Session session = sessions.compute(key,
-                (k, existing) -> existing == null || existing.stale() ? dial(app, token) : existing);
+        Session session = openSession(key, app, token);
 
         List<ToolCallback> callbacks = new ArrayList<>();
         for (ImportedTool tool : session.tools()) {
             callbacks.add(new McpToolCallback(
                     tool.prefixedName(), tool.description(), tool.schemaJson(), tool.realName(),
-                    (realName, args) -> callWithRedial(key, app, token, realName, args)));
+                    (realName, args) -> callWithRedial(key, session, app, token, realName, args)));
         }
         return callbacks;
     }
 
+    /**
+     * Dialling is slow, so it happens outside the map: inside it, one silent
+     * server could block everybody's messages. Two messages at the same moment
+     * may dial twice, which is harmless.
+     */
+    private Session openSession(String key, McpServerCatalog.McpApp app, String token) {
+        Session known = sessions.get(key);
+        if (known != null && !known.stale()) {
+            return known;
+        }
+        Session fresh = dial(app, token);
+        sessions.put(key, fresh);
+        return fresh;
+    }
+
     /** Runs one tool; a stale session gets ONE silent redial, then honest text. */
-    private String callWithRedial(String key, McpServerCatalog.McpApp app, String token,
+    private String callWithRedial(String key, Session session, McpServerCatalog.McpApp app, String token,
                                   String realName, String args) {
         try {
-            return sessions.get(key).wire().callTool(realName, args);
+            // a newer session may have been dialled since this message started
+            return sessions.getOrDefault(key, session).wire().callTool(realName, args);
         } catch (McpWireClient.SessionExpired first) {
             log.info("MCP '{}' session expired — redialling once", app.id());
             try {

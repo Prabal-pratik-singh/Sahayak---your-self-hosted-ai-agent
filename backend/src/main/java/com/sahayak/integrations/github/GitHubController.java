@@ -2,6 +2,7 @@ package com.sahayak.integrations.github;
 
 import com.sahayak.auth.AuthenticatedUser;
 import com.sahayak.integrations.ConnectionService;
+import com.sahayak.mcp.McpToolService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -44,13 +45,16 @@ public class GitHubController {
 
     private final GitHubService gitHubService;
     private final ConnectionService connectionService;
+    private final McpToolService mcpToolService;
     private final String frontendUrl;
 
     public GitHubController(GitHubService gitHubService,
                             ConnectionService connectionService,
+                            McpToolService mcpToolService,
                             @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.gitHubService = gitHubService;
         this.connectionService = connectionService;
+        this.mcpToolService = mcpToolService;
         this.frontendUrl = frontendUrl;
     }
 
@@ -90,6 +94,7 @@ public class GitHubController {
             GitHubService.Account account = gitHubService.account(token.accessToken());
             String label = account != null && account.login() != null ? "@" + account.login() : "GitHub account";
             connectionService.saveGitHub(pending.userId(), token.accessToken(), label);
+            mcpToolService.forget(pending.userId()); // drop sessions that still hold the old login
             return redirectToApp("connected", "github");
         } catch (Exception e) {
             log.error("GitHub connection failed", e);

@@ -72,7 +72,7 @@ public class McpWireClient {
     }
 
     /** Says hello and remembers the session ticket. Call once, before anything else. */
-    public synchronized void handshake() {
+    public void handshake() {
         send("initialize", Map.of(
                 "protocolVersion", PROTOCOL_VERSION,
                 "capabilities", Map.of(),
