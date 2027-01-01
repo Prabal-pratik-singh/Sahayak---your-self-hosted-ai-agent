@@ -53,6 +53,22 @@ class ChatControllerTest {
         assertTrue(last.data().contains("today's 40 shared messages"), last.data());
     }
 
+    /**
+     * A proxy hangs up when it hears nothing for about 100 seconds, and the
+     * browser then used to send the whole message again. So something must go
+     * out straight away, long before a slow engine writes its first word.
+     */
+    @Test
+    void theConnectionOpensBeforeTheFirstWord() {
+        when(agentService.chatStream(any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new AgentService.StreamReply(() -> "Groq · gpt-oss", Flux.never()));
+        var request = new ChatController.ChatRequest("hello", null, null, null, null);
+
+        var first = controller.chatStream(request, auth).blockFirst(java.time.Duration.ofSeconds(2));
+
+        assertEquals("meta", first.event());
+    }
+
     /** After a failover the tag under the reply must name the engine that actually wrote it. */
     @Test
     void theEngineTagNamesTheEngineThatReallyAnswered() {
@@ -65,10 +81,10 @@ class ChatControllerTest {
 
         var events = events(new AgentService.StreamReply(answering::get, words));
 
-        assertEquals("meta", events.get(0).event());
-        assertTrue(events.get(0).data().contains("Gemini"), events.get(0).data());
-        assertEquals(1, events.stream().filter(e -> "meta".equals(e.event())).count(), "one tag per reply");
-        assertEquals(List.of("meta", "token", "token", "done"),
+        // the page shows the latest name it was sent, and that one comes before the first word
+        assertEquals(List.of("meta", "meta", "token", "token", "done"),
                 events.stream().map(ServerSentEvent::event).toList());
+        assertTrue(events.get(0).data().contains("Groq"), events.get(0).data());
+        assertTrue(events.get(1).data().contains("Gemini"), events.get(1).data());
     }
 }

@@ -327,8 +327,14 @@ export default function ChatView() {
         finishLast({ brain })
         if (settings.voiceReplies) speak(spoken, { lang: settings.voiceLang })
       }
-    } catch {
-      // Streaming refused (proxy, old server…) — fall back to the plain endpoint.
+    } catch (e) {
+      // Send the message again only when it certainly never started (this server
+      // has no streaming). After a dropped connection the server may still be
+      // working on it, and a second copy could send the same email twice.
+      if (!e.neverStarted) {
+        finishLast({ error: true, content: e.message, retryFor: text })
+        return
+      }
       try {
         const data = await api('/chat', { method: 'POST', body })
         if (data.reply?.trim()) {
